@@ -33,6 +33,14 @@ Updated: 2026-10-31. This document captures Phase 2.3 requirements and the origi
 - **Not yet accepted:** CI and OPPO/emulator tests pending. The user must have an actual location fix and both devices must be Ready. No automatic background upload, download polling, stale-data expiry policy, replay defense across restarts, or durable Relay storage is implemented here.
 - This is only the first Phase 2.3.3 slice. Do not share real sensitive family positions over the current development LAN Relay; the HTTP transport is not production-secure even though payloads are encrypted.
 
+## 2026-12-02 native periodic location sync implementation
+
+- Native Android location sharing now can be paired with the configured Relay and current family ID through the Expo module.
+- `FamilyLocationService` starts a 30-second foreground sync loop. It only publishes a fresh location when a location fix exists, it is within the existing 5-minute freshness window, and the native family AES key is ready.
+- Native publishing uses Android Keystore identity signing and challenge authentication, AES-GCM family-key encryption, family/sender/message/timestamp AAD, and the existing `/locations` Relay endpoint.
+- Native sync status and last error are persisted in the existing service preferences; explicit stop and verified leave/revoke/dissolve/local-reset paths clear the native family sync configuration.
+- **Not yet accepted:** real-device OPPO/emulator periodic exchange, native AES-GCM tamper tests, peer snapshot polling/decryption in the native service, key-package pickup by the native service, network backoff tuning, durable Relay storage, and background/OEM restart acceptance.
+
 ## 2026-11-27 Phase 2.3.3 security review and automated tests
 
 - Review found missing freshness bounds on location fixes and decrypted snapshots. `a72ef4f` rejects stale local fixes and old/future encrypted snapshots.

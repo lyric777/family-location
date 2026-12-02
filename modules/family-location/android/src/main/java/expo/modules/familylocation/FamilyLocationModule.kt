@@ -67,12 +67,17 @@ class FamilyLocationModule : Module() {
       FamilyCrypto.deleteKey(requireNotNull(appContext.reactContext), familyId)
     }
 
-    AsyncFunction("start") {
+    AsyncFunction("start") { relayUrl: String?, familyId: String? ->
       val context = requireNotNull(appContext.reactContext)
       FamilyLocationStore.clearStopReason(context)
       FamilyLocationStore.setSharingEnabled(context, true)
+      FamilyLocationStore.setLocationSyncConfig(context, relayUrl, familyId)
       context.getSystemService(android.app.NotificationManager::class.java).cancel(1002)
       ContextCompat.startForegroundService(context, serviceIntent(context, "USER_START"))
+    }
+
+    AsyncFunction("setLocationSyncConfig") { relayUrl: String?, familyId: String? ->
+      FamilyLocationStore.setLocationSyncConfig(requireNotNull(appContext.reactContext), relayUrl, familyId)
     }
 
     AsyncFunction("consumeResumeSharingIntent") {

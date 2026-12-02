@@ -21,6 +21,26 @@ class FamilyLocationService : Service(), SensorEventListener {
   private var motionSamples = 0
   private var stillSamples = 0
   private var triggerArmed = false
+  private val syncHandler = android.os.Handler(android.os.Looper.getMainLooper())
+  private var syncInFlight = false
+  private val syncRunnable = object : Runnable {
+    override fun run() {
+      if (!FamilyLocationStore.isSharingEnabled(applicationContext)) return
+      if (!syncInFlight) {
+        syncInFlight = true
+        Thread {
+          try {
+            FamilyLocationSync.publishLatest(applicationContext)
+          } catch (error: Exception) {
+            FamilyLocationStore.setSyncStatus(applicationContext, "FAILED", error.message ?: error.javaClass.simpleName)
+          } finally {
+            syncInFlight = false
+          }
+        }.start()
+      }
+      syncHandler.postDelayed(this, SYNC_INTERVAL_MS)
+    }
+  }
 
   private val locationListener = object : LocationListener {
     override fun onLocationChanged(location: Location) = FamilyLocationStore.saveLocation(applicationContext, location)
@@ -63,6 +83,8 @@ class FamilyLocationService : Service(), SensorEventListener {
     }
 
     startForeground(NOTIFICATION_ID, buildNotification())
+    syncHandler.removeCallbacks(syncRunnable)
+    syncHandler.post(syncRunnable)
 
     if (!hasLocationPermission()) {
       FamilyLocationStore.setRunning(applicationContext, false)
@@ -95,6 +117,7 @@ class FamilyLocationService : Service(), SensorEventListener {
   }
 
   private fun stopRuntime() {
+    syncHandler.removeCallbacks(syncRunnable)
     stopRuntimeRegistrations()
     FamilyLocationStore.setRunning(applicationContext, false)
     FamilyLocationStore.setRequestState(applicationContext, "STOPPED")
@@ -265,5 +288,6 @@ class FamilyLocationService : Service(), SensorEventListener {
     private const val MOTION_THRESHOLD = 1.35f
     private const val STILL_SAMPLES_TO_IDLE = 40
     private const val STILL_MIN_DURATION_MS = 30_000L
+    private const val SYNC_INTERVAL_MS = 30_000L
   }
 }

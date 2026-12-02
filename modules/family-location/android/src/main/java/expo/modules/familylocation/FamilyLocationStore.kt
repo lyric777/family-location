@@ -26,6 +26,11 @@ object FamilyLocationStore {
   private const val KEY_ACCURACY = "accuracy"
   private const val KEY_TIMESTAMP = "timestamp"
   private const val KEY_HAS_LOCATION = "has_location"
+  private const val KEY_RELAY_URL = "relay_url"
+  private const val KEY_FAMILY_ID = "family_id"
+  private const val KEY_SYNC_STATUS = "sync_status"
+  private const val KEY_SYNC_LAST_AT = "sync_last_at"
+  private const val KEY_SYNC_LAST_ERROR = "sync_last_error"
 
   private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -36,6 +41,8 @@ object FamilyLocationStore {
     .putString(KEY_STOP_REASON, reason)
     .putString(KEY_REQUEST_STATE, "STOPPED")
     .putString(KEY_ACTIVITY_STATE, "STOPPED")
+    .remove(KEY_RELAY_URL)
+    .remove(KEY_FAMILY_ID)
     .commit()
   fun clearStopReason(context: Context) = prefs(context).edit().remove(KEY_STOP_REASON).commit()
   fun isSharingEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SHARING_ENABLED, false)
@@ -48,6 +55,26 @@ object FamilyLocationStore {
   fun getMode(context: Context): String = prefs(context).getString(KEY_MODE, "MOVING") ?: "MOVING"
   fun setAutoMode(context: Context, enabled: Boolean) = prefs(context).edit().putBoolean(KEY_AUTO_MODE, enabled).commit()
   fun isAutoMode(context: Context): Boolean = prefs(context).getBoolean(KEY_AUTO_MODE, false)
+
+  fun setLocationSyncConfig(context: Context, relayUrl: String?, familyId: String?) {
+    val editor = prefs(context).edit()
+    if (relayUrl.isNullOrBlank() || familyId.isNullOrBlank()) {
+      editor.remove(KEY_RELAY_URL).remove(KEY_FAMILY_ID)
+    } else {
+      editor.putString(KEY_RELAY_URL, relayUrl.trimEnd('/')).putString(KEY_FAMILY_ID, familyId)
+    }
+    editor.commit()
+  }
+
+  fun getRelayUrl(context: Context): String? = prefs(context).getString(KEY_RELAY_URL, null)
+  fun getSyncFamilyId(context: Context): String? = prefs(context).getString(KEY_FAMILY_ID, null)
+  fun setSyncStatus(context: Context, status: String, error: String? = null) {
+    val editor = prefs(context).edit()
+      .putString(KEY_SYNC_STATUS, status)
+      .putLong(KEY_SYNC_LAST_AT, System.currentTimeMillis())
+    if (error == null) editor.remove(KEY_SYNC_LAST_ERROR) else editor.putString(KEY_SYNC_LAST_ERROR, error)
+    editor.commit()
+  }
 
   fun setActivity(context: Context, activity: String, confidence: Int) =
     prefs(context).edit().putString(KEY_ACTIVITY, activity).putInt(KEY_ACTIVITY_CONFIDENCE, confidence).remove(KEY_ACTIVITY_ERROR).apply()
@@ -94,7 +121,10 @@ object FamilyLocationStore {
       "latitude" to if (hasLocation) Double.fromBits(p.getLong(KEY_LATITUDE, 0L)) else null,
       "longitude" to if (hasLocation) Double.fromBits(p.getLong(KEY_LONGITUDE, 0L)) else null,
       "accuracyMeters" to if (hasLocation) p.getFloat(KEY_ACCURACY, 0f).toDouble() else null,
-      "timestampMs" to if (hasLocation) p.getLong(KEY_TIMESTAMP, 0L).toDouble() else null
+      "timestampMs" to if (hasLocation) p.getLong(KEY_TIMESTAMP, 0L).toDouble() else null,
+      "locationSyncStatus" to (p.getString(KEY_SYNC_STATUS, "NOT_STARTED") ?: "NOT_STARTED"),
+      "locationSyncLastAtMs" to p.getLong(KEY_SYNC_LAST_AT, 0L).takeIf { it > 0L }?.toDouble(),
+      "locationSyncLastError" to p.getString(KEY_SYNC_LAST_ERROR, null)
     )
   }
 }

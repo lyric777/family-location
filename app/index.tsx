@@ -43,6 +43,9 @@ const EMPTY_SNAPSHOT: NativeLocationSnapshot = {
   longitude: null,
   accuracyMeters: null,
   timestampMs: null,
+  locationSyncStatus: 'NOT_STARTED',
+  locationSyncLastAtMs: null,
+  locationSyncLastError: null,
 };
 
 export default function HomeScreen() {
@@ -121,6 +124,7 @@ export default function HomeScreen() {
     try {
       await beginVerifiedRemoval(latest.familyId);
       const cleared = await completeVerifiedRemoval(latest.familyId);
+      await FamilyLocation.setLocationSyncConfig(relay?.relayUrl(), undefined);
       familyRef.current = cleared;
       setFamily(cleared);
       setKeyStatus('Not checked');
@@ -157,6 +161,7 @@ export default function HomeScreen() {
     try {
       await beginVerifiedRemoval(current.familyId);
       const cleared = await completeVerifiedRemoval(current.familyId);
+      await FamilyLocation.setLocationSyncConfig(relay?.relayUrl(), undefined);
       familyRef.current = cleared;
       setFamily(cleared);
       setKeyStatus('Not checked');
@@ -301,7 +306,8 @@ export default function HomeScreen() {
       if (Platform.Version >= 33) {
         await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
       }
-      await FamilyLocation.start();
+      const syncRelayUrl = relay?.relayUrl();
+      await FamilyLocation.start(syncRelayUrl, familyRef.current.familyId ?? undefined);
       refresh();
     } finally {
       setBusy(false);
@@ -391,6 +397,7 @@ export default function HomeScreen() {
                           await FamilyLocation.stop();
                           await FamilyLocation.deleteFamilyKey(id);
                           const cleared = await clearPersistedFamily();
+                          await FamilyLocation.setLocationSyncConfig(relay?.relayUrl(), undefined);
                           familyRef.current = cleared;
                           setFamily(cleared);
                           setFamilyUnavailable(false);
@@ -524,6 +531,7 @@ export default function HomeScreen() {
                         await FamilyLocation.stop();
                         await FamilyLocation.deleteFamilyKey(familyId);
                         setFamily(await clearPersistedFamily());
+                        await FamilyLocation.setLocationSyncConfig(relay?.relayUrl(), undefined);
                         setKeyStatus('Not checked');
                       } catch (error) {
                         if (!markMissingFamily(error, familyId)) {
@@ -561,6 +569,7 @@ export default function HomeScreen() {
                     familyRef.current = created;
                     setFamily(created);
                     await persistFamilyState();
+                    await FamilyLocation.setLocationSyncConfig(relay?.relayUrl(), result.familyId);
                     setPairingStep('Initializing key');
                     await syncFamilyKey(result.familyId, true);
                     setPairingStep('');
@@ -604,6 +613,7 @@ export default function HomeScreen() {
                     setKeyStatus('Synchronizing');
                     setFamily(applyJoinedFamily(result.familyId, inviteInput, result.members.map((member) => member.deviceId)));
                     await persistFamilyState();
+                    await FamilyLocation.setLocationSyncConfig(relay?.relayUrl(), result.familyId);
                     setInviteInput('');
                     await syncFamilyKey(result.familyId, false);
                   } catch (error) {

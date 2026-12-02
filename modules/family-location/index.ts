@@ -6,6 +6,8 @@ export type NativeLocationSnapshot = {
   autoMode: boolean; detectedActivity: string; activityConfidence: number; activityRecognitionState: string; activityRecognitionError: string | null;
   serviceStartedAtMs: number | null; serviceStartReason: string; sensorRegisteredAtMs: number | null; lastSensorEventAtMs: number | null;
   latitude: number | null; longitude: number | null; accuracyMeters: number | null; timestampMs: number | null;
+  locationSyncStatus: 'NOT_STARTED' | 'PUBLISHED' | 'WAITING' | 'FAILED';
+  locationSyncLastAtMs: number | null; locationSyncLastError: string | null;
 };
 type FamilyLocationNativeModule = {
   sha256Hex(value: string): Promise<string>;
@@ -27,7 +29,7 @@ type FamilyLocationNativeModule = {
   decryptFamilyPayload(familyId: string, nonce: string, ciphertext: string, aad: string): Promise<string>;
   rotateFamilyKey(familyId: string, epoch: number): Promise<void>;
   deleteFamilyKey(familyId: string): Promise<void>;
-  start(): Promise<void>; consumeResumeSharingIntent(): Promise<boolean>; stop(): Promise<void>; setMode(mode: LocationMode): Promise<void>; setAutoMode(enabled: boolean): Promise<void>;
+  start(relayUrl?: string, familyId?: string): Promise<void>; setLocationSyncConfig(relayUrl?: string, familyId?: string): Promise<void>; consumeResumeSharingIntent(): Promise<boolean>; stop(): Promise<void>; setMode(mode: LocationMode): Promise<void>; setAutoMode(enabled: boolean): Promise<void>;
   getSnapshot(): NativeLocationSnapshot;
 };
 export default requireNativeModule<FamilyLocationNativeModule>('FamilyLocation');

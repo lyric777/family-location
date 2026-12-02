@@ -29,6 +29,8 @@ export class RelayHttpError extends Error {
 export class HttpFamilyRelay {
   constructor(private readonly baseUrl: string) {}
 
+  relayUrl(): string { return this.baseUrl; }
+
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
     const url = this.baseUrl + path;
     const method = init?.method ?? 'GET';
