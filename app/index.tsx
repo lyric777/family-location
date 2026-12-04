@@ -46,6 +46,7 @@ const EMPTY_SNAPSHOT: NativeLocationSnapshot = {
   locationSyncStatus: 'NOT_STARTED',
   locationSyncLastAtMs: null,
   locationSyncLastError: null,
+  peerLocations: [],
 };
 
 export default function HomeScreen() {
@@ -210,7 +211,20 @@ export default function HomeScreen() {
   };
 
   const refresh = useCallback(() => {
-    if (Platform.OS === 'android') setSnapshot(FamilyLocation.getSnapshot());
+    if (Platform.OS === 'android') {
+      const current = FamilyLocation.getSnapshot();
+      setSnapshot(current);
+      if (current.locationSyncStatus === 'SYNCED' || current.locationSyncStatus === 'SYNCED_WITH_SKIPS') {
+        setPeerLocations((current.peerLocations ?? [])
+          .filter((item) => item.deviceId !== familyRef.current.device.deviceId)
+          .map((item) => ({
+            deviceId: item.deviceId,
+            latitude: item.latitude,
+            longitude: item.longitude,
+            timestampMs: item.timestampMs,
+          })));
+      }
+    }
   }, []);
 
   useEffect(() => {
@@ -227,6 +241,7 @@ export default function HomeScreen() {
     };
     initializeFamilyState().then(async (loaded) => {
       if (!mounted) return;
+      await FamilyLocation.setLocationSyncConfig(relay?.relayUrl(), loaded.familyId ?? undefined);
       // Recovery must finish before a resume intent can restart location sharing.
       await initialize();
       if (!mounted) return;
@@ -419,7 +434,13 @@ export default function HomeScreen() {
               <Pressable style={styles.secondaryButton} onPress={() => syncFamilyKey(family.familyId!, family.role === 'owner')}>
                 <Text style={styles.secondaryButtonText}>Sync family key</Text>
               </Pressable>
-              <Text style={styles.meta}>Encrypted location sync (foreground test): {locationSyncStatus}</Text>
+              <Text style={styles.meta}>Native location sync: {snapshot.locationSyncStatus}
+                {snapshot.locationSyncLastAtMs ? ` · ${formatTime(snapshot.locationSyncLastAtMs)}` : ''}
+              </Text>
+              {snapshot.locationSyncLastError
+                ? <Text style={styles.error}>Native sync: {snapshot.locationSyncLastError}</Text>
+                : null}
+              <Text style={styles.meta}>Manual location test: {locationSyncStatus}</Text>
               <Pressable style={styles.secondaryButton} disabled={pairingBusy || keyStatus !== 'Ready' || !relay}
                 onPress={async () => {
                   if (!relay || !family.familyId) return;

@@ -30,7 +30,7 @@ class FamilyLocationService : Service(), SensorEventListener {
         syncInFlight = true
         Thread {
           try {
-            FamilyLocationSync.publishLatest(applicationContext)
+            FamilyLocationSync.synchronize(applicationContext)
           } catch (error: Exception) {
             FamilyLocationStore.setSyncStatus(applicationContext, "FAILED", error.message ?: error.javaClass.simpleName)
           } finally {

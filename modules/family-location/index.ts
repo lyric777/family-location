@@ -1,13 +1,18 @@
 import { requireNativeModule } from 'expo';
 export type LocationMode = 'IDLE' | 'MOVING' | 'LIVE';
 export type RequestState = 'IDLE' | 'UNREGISTERING' | 'REGISTERING' | 'REGISTERED' | 'FAILED' | 'STOPPED';
+export type NativePeerLocation = {
+  deviceId: string; latitude: number; longitude: number; accuracyMeters: number; timestampMs: number;
+  mode: 'idle' | 'moving' | 'live';
+};
 export type NativeLocationSnapshot = {
   sharingEnabled: boolean; running: boolean; stopReason: string | null; mode: LocationMode; activeMode: LocationMode | null; requestState: RequestState; lastError: string | null;
   autoMode: boolean; detectedActivity: string; activityConfidence: number; activityRecognitionState: string; activityRecognitionError: string | null;
   serviceStartedAtMs: number | null; serviceStartReason: string; sensorRegisteredAtMs: number | null; lastSensorEventAtMs: number | null;
   latitude: number | null; longitude: number | null; accuracyMeters: number | null; timestampMs: number | null;
-  locationSyncStatus: 'NOT_STARTED' | 'PUBLISHED' | 'WAITING' | 'FAILED';
+  locationSyncStatus: 'NOT_STARTED' | 'STOPPED' | 'PUBLISHED' | 'WAITING' | 'SYNCED' | 'SYNCED_WITH_SKIPS' | 'FAILED';
   locationSyncLastAtMs: number | null; locationSyncLastError: string | null;
+  peerLocations: NativePeerLocation[];
 };
 type FamilyLocationNativeModule = {
   sha256Hex(value: string): Promise<string>;
