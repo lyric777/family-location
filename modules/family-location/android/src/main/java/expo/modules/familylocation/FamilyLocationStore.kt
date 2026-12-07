@@ -95,6 +95,10 @@ object FamilyLocationStore {
     currentPeerLocationsJson = locationsJson
   }
 
+  fun clearPeerLocations() {
+    currentPeerLocationsJson = null
+  }
+
   fun setActivity(context: Context, activity: String, confidence: Int) =
     prefs(context).edit().putString(KEY_ACTIVITY, activity).putInt(KEY_ACTIVITY_CONFIDENCE, confidence).remove(KEY_ACTIVITY_ERROR).apply()
 

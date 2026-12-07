@@ -1,6 +1,7 @@
 package expo.modules.familylocation
 
 import android.content.Context
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -66,6 +67,197 @@ object FamilyLocationSync {
     .put("family-location-v1").put(envelope.getInt("version")).put(envelope.getString("familyId"))
     .put(envelope.getString("senderDeviceId")).put(envelope.getString("messageId"))
     .put(envelope.getLong("sentAtMs")).put(envelope.getString("kind")).toString()
+
+  private fun deviceIdFor(publicKey: String): String {
+    val encoded = Base64.decode(publicKey, Base64.DEFAULT)
+    return "dev_" + MessageDigest.getInstance("SHA-256").digest(encoded)
+      .joinToString("") { "%02x".format(it.toInt() and 255) }
+  }
+
+  private fun exchangeBindingMessage(familyId: String, deviceId: String, exchangePublicKey: String) =
+    org.json.JSONArray().put("exchange-key-v1").put(familyId).put(deviceId).put(exchangePublicKey).toString()
+
+  private fun updateMemberKeyIfAvailable(context: Context, relayUrl: String, familyId: String): Boolean {
+    val localMembershipText = FamilyIdentity.getMembership(context)
+      ?: throw IllegalStateException("Local family membership is missing")
+    val localMembership = JSONObject(localMembershipText)
+    if (localMembership.optString("familyId") != familyId ||
+      localMembership.optString("role") != "member" ||
+      localMembership.has("pendingVerifiedRemoval")) {
+      FamilyLocationStore.setSyncStatus(context, "WAITING", "Active member membership is required for background key sync")
+      return false
+    }
+
+    val currentEpoch = FamilyCrypto.keyEpoch(context, familyId)
+    val exchange = request(
+      relayUrl,
+      "/v1/families/$familyId/key-read",
+      "GET",
+      "",
+      familyId,
+      "key-read",
+    )
+    val remoteEpochValue = exchange.opt("keyEpoch")
+    val remoteEpochNumber = (remoteEpochValue as? Number)?.toDouble()
+    if (remoteEpochNumber == null || !remoteEpochNumber.isFinite() ||
+      remoteEpochNumber % 1.0 != 0.0 || remoteEpochNumber !in 1.0..Int.MAX_VALUE.toDouble()) {
+      throw IllegalStateException("Invalid family key epoch")
+    }
+    val remoteEpoch = remoteEpochNumber.toInt()
+    val rotationValue = exchange.opt("rotationRequired")
+    if (rotationValue !is Boolean) throw IllegalStateException("Invalid family rotation status")
+    val rotationRequired = rotationValue
+    val ownerValue = exchange.opt("ownerDeviceId")
+    if (ownerValue !is String) throw IllegalStateException("Invalid family owner identity")
+    val ownerDeviceId = ownerValue
+    val identity = FamilyIdentity.identity()
+    val localDeviceId = identity["deviceId"] as String
+    val localPublicKey = identity["publicKey"] as String
+    val role = localMembership.optString("role")
+    if (role == "owner") {
+      if (ownerDeviceId != localDeviceId || deviceIdFor(localPublicKey) != localDeviceId) {
+        throw IllegalStateException("Relay owner identity does not match this device")
+      }
+      if (rotationRequired) {
+        FamilyLocationStore.clearPeerLocations()
+        FamilyLocationStore.setSyncStatus(context, "WAITING", "Owner key rotation is still in progress")
+        return false
+      }
+      if (currentEpoch != remoteEpoch) {
+        FamilyLocationStore.clearPeerLocations()
+        FamilyLocationStore.setSyncStatus(context, "WAITING", "Owner family key does not match the Relay epoch")
+        return false
+      }
+      val members = exchange.optJSONArray("members") ?: throw IllegalStateException("Invalid key exchange members")
+      val ownerMember = (0 until members.length()).map { members.getJSONObject(it) }
+        .singleOrNull { it.optString("deviceId") == localDeviceId }
+        ?: throw IllegalStateException("Owner exchange-key registration is missing")
+      val ownerExchangeKey = ownerMember.optString("exchangePublicKey")
+      if (ownerMember.optString("identityPublicKey") != localPublicKey ||
+        ownerExchangeKey != FamilyCrypto.exchangePublicKey() ||
+        !FamilyIdentity.verifySignature(
+          localPublicKey,
+          exchangeBindingMessage(familyId, localDeviceId, ownerExchangeKey),
+          ownerMember.optString("bindingSignature"),
+        )) {
+        throw IllegalStateException("Invalid owner exchange-key binding")
+      }
+      return true
+    }
+    if (role != "member") {
+      FamilyLocationStore.setSyncStatus(context, "WAITING", "Active family membership is required for background sync")
+      return false
+    }
+    val pinnedOwnerDeviceId = localMembership.optString("ownerDeviceId")
+    val pinnedOwnerPublicKey = localMembership.optString("ownerPublicKey")
+    if (ownerDeviceId.isBlank() || ownerDeviceId != pinnedOwnerDeviceId ||
+      pinnedOwnerPublicKey.isBlank() || deviceIdFor(pinnedOwnerPublicKey) != pinnedOwnerDeviceId) {
+      throw IllegalStateException("Relay owner identity does not match the pinned owner")
+    }
+    if (rotationRequired) {
+      FamilyLocationStore.clearPeerLocations()
+      FamilyLocationStore.setSyncStatus(context, "WAITING", "Owner key rotation is still in progress")
+      return false
+    }
+    if (currentEpoch > remoteEpoch) {
+      FamilyLocationStore.clearPeerLocations()
+      FamilyLocationStore.setSyncStatus(context, "WAITING", "Relay key epoch is older than the local key")
+      return false
+    }
+    if (currentEpoch < remoteEpoch) FamilyLocationStore.clearPeerLocations()
+
+    val members = exchange.optJSONArray("members") ?: throw IllegalStateException("Invalid key exchange members")
+    var ownerExchangePublicKey: String? = null
+    var localMemberVerified = false
+    for (index in 0 until members.length()) {
+      val member = members.getJSONObject(index)
+      val deviceId = member.optString("deviceId")
+      val identityPublicKey = member.optString("identityPublicKey")
+      val exchangePublicKey = member.optString("exchangePublicKey")
+      val bindingSignature = member.optString("bindingSignature")
+      if (deviceId.isBlank() || identityPublicKey.isBlank() || exchangePublicKey.isBlank() ||
+        bindingSignature.isBlank() || deviceIdFor(identityPublicKey) != deviceId ||
+        !FamilyIdentity.verifySignature(
+          identityPublicKey,
+          exchangeBindingMessage(familyId, deviceId, exchangePublicKey),
+          bindingSignature,
+        )) {
+        throw IllegalStateException("Invalid member exchange-key binding")
+      }
+      if (deviceId == ownerDeviceId) {
+        if (identityPublicKey != pinnedOwnerPublicKey) {
+          throw IllegalStateException("Relay owner public key does not match the pinned key")
+        }
+        ownerExchangePublicKey = exchangePublicKey
+      }
+      if (deviceId == localDeviceId) {
+        if (identityPublicKey != localPublicKey || exchangePublicKey != FamilyCrypto.exchangePublicKey()) {
+          throw IllegalStateException("Relay returned a different local device key registration")
+        }
+        localMemberVerified = true
+      }
+    }
+    val ownerExchangeKey = ownerExchangePublicKey
+      ?: throw IllegalStateException("Pinned owner has no registered exchange key")
+    if (!localMemberVerified) {
+      throw IllegalStateException("Local device has no verified exchange-key registration")
+    }
+
+    if (currentEpoch < remoteEpoch) {
+      val packages = exchange.optJSONArray("packages") ?: throw IllegalStateException("Invalid key package list")
+      val candidates = (0 until packages.length()).map { packages.getJSONObject(it) }.filter { packet ->
+        val packetEpoch = packet.opt("epoch")
+        packet.optString("recipientDeviceId") == localDeviceId &&
+          packet.optString("senderDeviceId") == ownerDeviceId &&
+          packetEpoch is Number && packetEpoch.toDouble() == remoteEpoch.toDouble()
+      }
+      if (candidates.size != 1) {
+        FamilyLocationStore.setSyncStatus(context, "WAITING", "Rotated family key package is not available")
+        return false
+      }
+      val packet = candidates.single()
+      val nonce = packet.optString("nonce")
+      val ciphertext = packet.optString("ciphertext")
+      if (!nonce.matches(Regex("^[A-Za-z0-9+/]{16}$")) ||
+        !ciphertext.matches(Regex("^[A-Za-z0-9+/]{64}$")) ||
+        Base64.decode(nonce, Base64.DEFAULT).size != 12 ||
+        Base64.decode(ciphertext, Base64.DEFAULT).size != 48) {
+        throw IllegalStateException("Invalid rotated family key package")
+      }
+      FamilyCrypto.importKeyFromMember(
+        context,
+        familyId,
+        ownerExchangeKey,
+        nonce,
+        ciphertext,
+        ownerDeviceId,
+        localDeviceId,
+        remoteEpoch,
+      )
+      if (FamilyCrypto.keyEpoch(context, familyId) != remoteEpoch) {
+        throw IllegalStateException("Imported family key epoch does not match Relay")
+      }
+      val confirmation = FamilyCrypto.keyConfirmation(context, familyId, remoteEpoch)
+      val confirmationBody = JSONObject()
+        .put("epoch", remoteEpoch)
+        .put("confirmation", confirmation)
+        .toString()
+      request(
+        relayUrl,
+        "/v1/families/$familyId/key-ready",
+        "POST",
+        confirmationBody,
+        familyId,
+        "key-ready",
+      )
+    }
+
+    if (FamilyCrypto.keyEpoch(context, familyId) != remoteEpoch) {
+      FamilyLocationStore.setSyncStatus(context, "WAITING", "Local family key is not at the current Relay epoch")
+      return false
+    }
+    return true
+  }
 
   private fun publishLatest(context: Context): Boolean {
     val relayUrl = FamilyLocationStore.getRelayUrl(context) ?: return false
@@ -208,6 +400,9 @@ object FamilyLocationSync {
   fun synchronize(context: Context) {
     val relayUrl = FamilyLocationStore.getRelayUrl(context) ?: return
     val familyId = FamilyLocationStore.getSyncFamilyId(context) ?: return
+    if (!updateMemberKeyIfAvailable(context, relayUrl, familyId)) {
+      return
+    }
     if (!FamilyCrypto.hasKey(context, familyId)) {
       FamilyLocationStore.setSyncStatus(context, "WAITING", "Family key not ready")
       return

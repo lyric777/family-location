@@ -84,14 +84,24 @@ object FamilyCrypto {
     } finally { raw.fill(0); wrapping.fill(0) }
   }
 
+  @Synchronized
   fun importKeyFromMember(context: Context, familyId: String, senderPublicKey: String, nonce: String, ciphertext: String, senderId: String, recipientId: String, epoch: Int) {
+    val currentEpoch = keyEpoch(context, familyId)
+    if (epoch <= currentEpoch) return
     val wrapping = exchangeKey(senderPublicKey, familyId)
     try {
       val cipher = Cipher.getInstance("AES/GCM/NoPadding")
       cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(wrapping, "AES"), GCMParameterSpec(TAG_BITS, from64(nonce)))
       cipher.updateAAD(keyPackageContext(familyId, senderId, recipientId, epoch))
       val raw = cipher.doFinal(from64(ciphertext))
-      try { storeKey(context, familyId, raw); setEpoch(context, familyId, epoch) } finally { raw.fill(0) }
+      try {
+        require(raw.size == 32) { "Invalid family key package" }
+        val encryptedKey = encryptedStoredKey(context, familyId, raw)
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+          .putString(familyId, encryptedKey)
+          .putInt("epoch:" + familyId, epoch)
+          .commit())
+      } finally { raw.fill(0) }
     } finally { wrapping.fill(0) }
   }
 
@@ -128,11 +138,15 @@ object FamilyCrypto {
 
   private fun storeKey(context: Context, familyId: String, raw: ByteArray) {
     require(raw.size == 32)
+    val value = encryptedStoredKey(context, familyId, raw)
+    check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(familyId, value).commit())
+  }
+
+  private fun encryptedStoredKey(context: Context, familyId: String, raw: ByteArray): String {
     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
     cipher.init(Cipher.ENCRYPT_MODE, wrappingKey())
     cipher.updateAAD(familyId.toByteArray(Charsets.UTF_8))
-    val value = JSONObject().put("iv", b64(cipher.iv)).put("data", b64(cipher.doFinal(raw))).toString()
-    check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(familyId, value).commit())
+    return JSONObject().put("iv", b64(cipher.iv)).put("data", b64(cipher.doFinal(raw))).toString()
   }
 
   private fun loadKey(context: Context, familyId: String): ByteArray {
