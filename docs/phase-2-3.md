@@ -1,6 +1,6 @@
 # Phase 2.3 - Secure family location synchronization
 
-Updated: 2026-10-31. This document captures Phase 2.3 requirements and the original acceptance plan. For the **latest observed device results, current blocking issue, precise next steps, and environment setup**, read [Project handoff — 2026-10-31](project-handoff-2026-10-31.md). The handoff supersedes the older status table below where they differ; no full 2.3.2 acceptance has been granted.
+Updated: 2026-12-07. This document captures Phase 2.3 requirements and progress. The 2026-10-31 handoff is a historical snapshot; the dated progress entries below and the current acceptance gate supersede it. Phase 2.3.2 interactive family-management flows passed within the limited scope documented below, but Phase 2.3 as a whole is not accepted.
 
 ## 2026-11-24 Phase 2.3.2 two-device acceptance closeout
 
@@ -53,7 +53,15 @@ Updated: 2026-10-31. This document captures Phase 2.3 requirements and the origi
 
 - The native foreground sync loop now also requests the authorized family snapshot, validates envelope metadata and freshness, decrypts location payloads with the current family key, and exposes valid peer locations through the native snapshot. The peer-coordinate cache stays in process memory and is cleared on stop or family change.
 - Invalid, stale, mismatched, or undecryptable individual entries are excluded without blocking other members' valid locations. The UI refreshes its peer-location display from this native snapshot.
-- **Not yet implemented:** native key-package retrieval/rotation handling, resilient retry/backoff beyond the fixed polling interval, automated Android crypto/integration tests, and OPPO/emulator acceptance with screen locked and React UI absent. The Relay remains volatile and development-only.
+- **Not yet implemented at this checkpoint:** native key-package retrieval/rotation handling, resilient retry/backoff beyond the fixed polling interval, automated Android crypto/integration tests, and OPPO/emulator acceptance with screen locked and React UI absent. The Relay remains volatile and development-only.
+
+## 2026-12-07 native member key rotation pickup
+
+- The native sync cycle now checks the authenticated Relay key epoch before publishing or reading locations. Members wait while rotation is in progress, and will not publish or decrypt using an outdated local epoch.
+- Once the Relay reports rotation complete, the service validates the pinned Owner identity, Owner and local exchange-key bindings, and the recipient/sender/epoch of the single matching key package before importing it.
+- Imported family key bytes and epoch are committed atomically. Replayed packages at the current or an older epoch cannot replace the local key. After import, the service submits the existing key confirmation before resuming location synchronization.
+- Peer-location cache is cleared while waiting for rotation or a matching key, avoiding display of data decrypted under an obsolete epoch.
+- **Not yet accepted:** native key-package validation/import needs Android automated tests and OPPO/emulator tests with the React UI absent. Owner-side key creation/distribution remains foreground-driven by design. Network retry/backoff, Relay durability, and real-device background/OEM acceptance remain open.
 
 ## Confirmed product decisions
 
@@ -62,7 +70,7 @@ Updated: 2026-10-31. This document captures Phase 2.3 requirements and the origi
 - Owner creates a family and invites members by short code / eventual QR. Member joins in person with both apps in the foreground. Pairing is only complete after **both devices** confirm usable matching family keys. No manual "Sync family key" action in final UX.
 - Owner can revoke members or dissolve the family. Members can leave voluntarily, but cannot revoke other members or dissolve the family.
 - Revocation or departure immediately removes Relay authorization, clears old location snapshots, and pauses publication until key rotation completes. Owner performs rotation upon opening the app; no background owner key distribution is required.
-- Remaining members should obtain already-distributed new keys automatically through their **running native foreground service**, without opening the React UI. This is planned for Phase 2.3.3 and **not implemented**.
+- Remaining members should obtain already-distributed new keys automatically through their **running native foreground service**, without opening the React UI. Native member-side pickup is now implemented but still requires device acceptance. Owner-side key creation/distribution remains foreground-driven.
 - Ordinary location collection, encryption, upload, and background operation must work while the screen is locked and React UI is absent. Explicit stop / recent-app swipe should stop sharing as agreed during Phase 1 testing.
 - Relay must not see plaintext coordinates or raw family content keys. The LAN HTTP relay is development-only and must not be exposed to the public internet.
 
@@ -227,14 +235,14 @@ OPPO physical Android phone created a family, emulator joined via the LAN relay,
 | Signed challenge authentication, public key identity checks, signed request method/path/body | Code committed; protocol tests pending |
 | AES-GCM family content key and Keystore wrapping | Code committed; Android validation pending |
 | ECDH exchange public key binding and encrypted key packages | Code committed; end-to-end tests pending |
-| Family key epochs, revocation, owner rotation, leave/dissolve | Member leave observed working; Owner revoke partially passed, but removed Member remains in Retrying; epoch proof and dissolve tests outstanding |
+| Family key epochs, revocation, owner rotation, leave/dissolve | Interactive family-management flows passed within the 2026-11-24 OPPO/emulator scope; native key erasure and restart/failure recovery still need independent acceptance |
 | Auto provisioning after create/join/restore | Create/join and visual reopen/restore observed working on two devices |
 | Active-screen retry every 15 seconds | Code committed; not background execution |
 | Owner Remove, Member Leave, Owner Dissolve UI | Code committed; Android validation pending |
 | Both-sides Ready handshake / confirmation | Observed Ready on physical Android + emulator after automatic pairing; negative/security coverage incomplete |
-| Native background receipt of rotated keys | Not implemented; Phase 2.3.3 |
-| Native background encrypted location upload and peer display | Not implemented; Phase 2.3.3 |
-| TypeScript / Kotlin build and security test suite | Relay and TypeScript CI passed; Kotlin Debug compile passed locally; further integration/security tests needed |
+| Native background receipt of rotated keys | Member-side code implemented on 2026-12-07; Android and two-device acceptance pending |
+| Native background encrypted location upload and peer display | Code implemented on 2026-12-02 and 2026-12-04; screen-locked two-device acceptance pending |
+| TypeScript / Kotlin build and security test suite | TypeScript, Relay tests, and Kotlin Debug compilation passed locally on 2026-12-07; native integration/security tests remain incomplete |
 
 ## Outstanding engineering concerns
 
@@ -249,8 +257,8 @@ OPPO physical Android phone created a family, emulator joined via the LAN relay,
 
 ## Next steps and acceptance gate
 
-1. Fix revoked Member remaining in Retrying, add explicit safe membership-status handling, and test revoked-device cleanup. See [handoff](project-handoff-2026-10-31.md).
-2. Run TypeScript checks, Kotlin/Gradle compilation, and relay protocol tests.
-3. Verify OPPO + emulator: initial pairing, restart identity persistence, same-key proof, leave/revoke/dissolve, epoch rotation, unauthorized access denial.
-4. Phase 2.3.3: native encrypted background location upload, peer-location read/decrypt, and native receipt of rotated keys.
+1. Add Android-native tests for key-package import: tampered ciphertext, wrong sender/recipient, stale epoch replay, and atomic key/epoch persistence.
+2. Verify with OPPO + emulator that a running Member service receives an already-distributed rotated key while the React UI is absent, confirms the new epoch, and resumes encrypted location sync only after rotation completes.
+3. Verify revoke/leave/dissolve, restart and network-loss behavior; confirm revoked devices cannot publish or read snapshots and no stale peer coordinates remain visible.
+4. Tune retry/backoff and address Relay durability/recovery before any production use.
 5. Do not mark Phase 2.3 PASS until background location sharing and all safety checks pass.
