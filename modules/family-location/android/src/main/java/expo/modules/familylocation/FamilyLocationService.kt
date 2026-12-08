@@ -23,22 +23,39 @@ class FamilyLocationService : Service(), SensorEventListener {
   private var triggerArmed = false
   private val syncHandler = android.os.Handler(android.os.Looper.getMainLooper())
   private var syncInFlight = false
-  private val syncRunnable = object : Runnable {
+  private var consecutiveSyncFailures = 0
+  private val syncRunnable: Runnable = object : Runnable {
     override fun run() {
       if (!FamilyLocationStore.isSharingEnabled(applicationContext)) return
       if (!syncInFlight) {
         syncInFlight = true
         Thread {
+          var failure: String? = null
           try {
             FamilyLocationSync.synchronize(applicationContext)
           } catch (error: Exception) {
-            FamilyLocationStore.setSyncStatus(applicationContext, "FAILED", error.message ?: error.javaClass.simpleName)
-          } finally {
+            failure = error.message ?: error.javaClass.simpleName
+          }
+          syncHandler.post {
             syncInFlight = false
+            if (!FamilyLocationStore.isSharingEnabled(applicationContext)) {
+              syncHandler.removeCallbacks(syncRunnable)
+              FamilyLocationStore.setNextSyncAt(applicationContext, null)
+              return@post
+            }
+            val delayMs = if (failure == null) {
+              consecutiveSyncFailures = 0
+              SYNC_INTERVAL_MS
+            } else {
+              consecutiveSyncFailures = (consecutiveSyncFailures + 1).coerceAtMost(MAX_SYNC_FAILURES)
+              FamilyLocationStore.setSyncStatus(applicationContext, "FAILED", failure)
+              retryDelayMs(consecutiveSyncFailures)
+            }
+            FamilyLocationStore.setNextSyncAt(applicationContext, System.currentTimeMillis() + delayMs)
+            syncHandler.postDelayed(syncRunnable, delayMs)
           }
         }.start()
       }
-      syncHandler.postDelayed(this, SYNC_INTERVAL_MS)
     }
   }
 
@@ -84,7 +101,7 @@ class FamilyLocationService : Service(), SensorEventListener {
 
     startForeground(NOTIFICATION_ID, buildNotification())
     syncHandler.removeCallbacks(syncRunnable)
-    syncHandler.post(syncRunnable)
+    consecutiveSyncFailures = 0
 
     if (!hasLocationPermission()) {
       FamilyLocationStore.setRunning(applicationContext, false)
@@ -97,6 +114,8 @@ class FamilyLocationService : Service(), SensorEventListener {
     FamilyLocationStore.setMode(applicationContext, requestedMode)
     FamilyLocationStore.setRunning(applicationContext, true)
     initializeRuntime(requestedMode)
+    FamilyLocationStore.setNextSyncAt(applicationContext, System.currentTimeMillis())
+    syncHandler.post(syncRunnable)
     return START_STICKY
   }
 
@@ -118,6 +137,7 @@ class FamilyLocationService : Service(), SensorEventListener {
 
   private fun stopRuntime() {
     syncHandler.removeCallbacks(syncRunnable)
+    FamilyLocationStore.setNextSyncAt(applicationContext, null)
     stopRuntimeRegistrations()
     FamilyLocationStore.setRunning(applicationContext, false)
     FamilyLocationStore.setRequestState(applicationContext, "STOPPED")
@@ -247,6 +267,13 @@ class FamilyLocationService : Service(), SensorEventListener {
 
   private fun normalizeMode(mode: String) = when (mode.uppercase()) { "IDLE" -> "IDLE"; "LIVE" -> "LIVE"; else -> "MOVING" }
 
+  private fun retryDelayMs(failureCount: Int): Long {
+    val exponent = (failureCount - 1).coerceIn(0, MAX_SYNC_FAILURES - 1)
+    val baseDelay = (SYNC_INTERVAL_MS * (1L shl exponent)).coerceAtMost(MAX_SYNC_RETRY_MS)
+    val jitteredDelay = (baseDelay * (0.8 + Math.random() * 0.4)).toLong()
+    return jitteredDelay.coerceAtLeast(SYNC_INTERVAL_MS).coerceAtMost(MAX_SYNC_RETRY_MS)
+  }
+
   private fun createNotificationChannels() {
     val manager = getSystemService(NotificationManager::class.java)
     manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Family location sharing", NotificationManager.IMPORTANCE_LOW))
@@ -289,5 +316,7 @@ class FamilyLocationService : Service(), SensorEventListener {
     private const val STILL_SAMPLES_TO_IDLE = 40
     private const val STILL_MIN_DURATION_MS = 30_000L
     private const val SYNC_INTERVAL_MS = 30_000L
+    private const val MAX_SYNC_RETRY_MS = 5 * 60_000L
+    private const val MAX_SYNC_FAILURES = 5
   }
 }

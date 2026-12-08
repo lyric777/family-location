@@ -31,6 +31,7 @@ object FamilyLocationStore {
   private const val KEY_SYNC_STATUS = "sync_status"
   private const val KEY_SYNC_LAST_AT = "sync_last_at"
   private const val KEY_SYNC_LAST_ERROR = "sync_last_error"
+  private const val KEY_SYNC_NEXT_AT = "sync_next_at"
   @Volatile private var currentPeerLocationsJson: String? = null
 
   private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -46,6 +47,7 @@ object FamilyLocationStore {
       .putString(KEY_ACTIVITY_STATE, "STOPPED")
       .putString(KEY_SYNC_STATUS, "STOPPED")
       .remove(KEY_SYNC_LAST_ERROR)
+      .remove(KEY_SYNC_NEXT_AT)
       .remove(KEY_RELAY_URL)
       .remove(KEY_FAMILY_ID)
       .commit()
@@ -71,10 +73,12 @@ object FamilyLocationStore {
         .putString(KEY_SYNC_STATUS, "NOT_STARTED")
         .remove(KEY_SYNC_LAST_ERROR)
         .remove(KEY_SYNC_LAST_AT)
+        .remove(KEY_SYNC_NEXT_AT)
     } else {
       if (preferences.getString(KEY_FAMILY_ID, null) != familyId) {
         currentPeerLocationsJson = null
-        editor.putString(KEY_SYNC_STATUS, "NOT_STARTED").remove(KEY_SYNC_LAST_ERROR).remove(KEY_SYNC_LAST_AT)
+        editor.putString(KEY_SYNC_STATUS, "NOT_STARTED")
+          .remove(KEY_SYNC_LAST_ERROR).remove(KEY_SYNC_LAST_AT).remove(KEY_SYNC_NEXT_AT)
       }
       editor.putString(KEY_RELAY_URL, relayUrl.trimEnd('/')).putString(KEY_FAMILY_ID, familyId)
     }
@@ -89,6 +93,13 @@ object FamilyLocationStore {
       .putLong(KEY_SYNC_LAST_AT, System.currentTimeMillis())
     if (error == null) editor.remove(KEY_SYNC_LAST_ERROR) else editor.putString(KEY_SYNC_LAST_ERROR, error)
     editor.commit()
+  }
+
+  fun setNextSyncAt(context: Context, timestampMs: Long?) {
+    val editor = prefs(context).edit()
+    if (timestampMs == null) editor.remove(KEY_SYNC_NEXT_AT)
+    else editor.putLong(KEY_SYNC_NEXT_AT, timestampMs)
+    check(editor.commit())
   }
 
   fun setPeerLocations(locationsJson: String) {
@@ -148,6 +159,7 @@ object FamilyLocationStore {
       "locationSyncStatus" to (p.getString(KEY_SYNC_STATUS, "NOT_STARTED") ?: "NOT_STARTED"),
       "locationSyncLastAtMs" to p.getLong(KEY_SYNC_LAST_AT, 0L).takeIf { it > 0L }?.toDouble(),
       "locationSyncLastError" to p.getString(KEY_SYNC_LAST_ERROR, null),
+      "locationSyncNextAtMs" to p.getLong(KEY_SYNC_NEXT_AT, 0L).takeIf { it > 0L }?.toDouble(),
       "peerLocations" to peerLocations(currentPeerLocationsJson)
     )
   }
