@@ -11,7 +11,7 @@ export type NativeLocationSnapshot = {
   serviceStartedAtMs: number | null; serviceStartReason: string; sensorRegisteredAtMs: number | null; lastSensorEventAtMs: number | null;
   latitude: number | null; longitude: number | null; accuracyMeters: number | null; timestampMs: number | null;
   locationSyncStatus: 'NOT_STARTED' | 'STOPPED' | 'PUBLISHED' | 'WAITING' | 'SYNCED' | 'SYNCED_WITH_SKIPS' | 'FAILED';
-  locationSyncLastAtMs: number | null; locationSyncLastError: string | null;
+  locationSyncLastAtMs: number | null; locationSyncLastError: string | null; locationSyncNextAtMs: number | null;
   peerLocations: NativePeerLocation[];
 };
 type FamilyLocationNativeModule = {

@@ -63,6 +63,13 @@ Updated: 2026-12-07. This document captures Phase 2.3 requirements and progress.
 - Peer-location cache is cleared while waiting for rotation or a matching key, avoiding display of data decrypted under an obsolete epoch.
 - **Not yet accepted:** native key-package validation/import needs Android automated tests and OPPO/emulator tests with the React UI absent. Owner-side key creation/distribution remains foreground-driven by design. Network retry/backoff, Relay durability, and real-device background/OEM acceptance remain open.
 
+## 2026-12-08 native sync retry backoff
+
+- Failed native synchronization now retries with exponential backoff starting near the 30-second normal interval, capped at five minutes, with jitter to avoid devices retrying in lockstep.
+- A successful sync resets the delay. Rotation-pending and no-fresh-location states remain on the normal interval rather than being treated as transport failures.
+- The next scheduled attempt is exposed in the native diagnostic snapshot and shown in the UI. Explicit stop clears the scheduled time and cancels future attempts.
+- This is an in-process foreground-service schedule; it does not promise exact timing during Doze, OEM process restrictions, or device restart. Device behavior still needs acceptance testing.
+
 ## Confirmed product decisions
 
 - Android-first, React Native UI and native Android foreground location service; no GMS dependency for core location or cryptography.

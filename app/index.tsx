@@ -46,6 +46,7 @@ const EMPTY_SNAPSHOT: NativeLocationSnapshot = {
   locationSyncStatus: 'NOT_STARTED',
   locationSyncLastAtMs: null,
   locationSyncLastError: null,
+  locationSyncNextAtMs: null,
   peerLocations: [],
 };
 
@@ -435,7 +436,7 @@ export default function HomeScreen() {
                 <Text style={styles.secondaryButtonText}>Sync family key</Text>
               </Pressable>
               <Text style={styles.meta}>Native location sync: {snapshot.locationSyncStatus}
-                {snapshot.locationSyncLastAtMs ? ` · ${formatTime(snapshot.locationSyncLastAtMs)}` : ''}
+                {snapshot.locationSyncNextAtMs ? ` · Next ${formatTime(snapshot.locationSyncNextAtMs)}` : ''}
               </Text>
               {snapshot.locationSyncLastError
                 ? <Text style={styles.error}>Native sync: {snapshot.locationSyncLastError}</Text>
