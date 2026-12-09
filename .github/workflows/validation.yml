@@ -30,7 +30,7 @@ jobs:
 
   android-native:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,5 +52,6 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          emulator-boot-timeout: 180
           disable-animations: true
           script: cd android && ./gradlew :family-location:connectedDebugAndroidTest
