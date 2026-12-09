@@ -74,9 +74,9 @@ Updated: 2026-12-09. This document captures Phase 2.3 requirements and progress.
 
 - Added Android instrumentation coverage using the real Android Keystore-backed recipient exchange key and AES-GCM implementation: valid package import and key/epoch persistence, tampered ciphertext rejection, sender/recipient AAD binding, stale-epoch replay rejection, and preservation of the existing key/epoch after a failed newer-epoch import.
 - Key import now rejects a mismatched local recipient ID and non-positive epochs before attempting ECDH or changing stored state.
-- The `android-native` GitHub Actions job launches an API 35 emulator and runs `:family-location:connectedDebugAndroidTest`, so these tests will report directly in the Validation workflow.
+- The `android-native` GitHub Actions job launches an API 35 emulator and runs `:family-location:connectedDebugAndroidTest`, so these tests report directly in the Validation workflow.
 - The first CI attempt failed during SDK setup because `setup-android@v3` defaults to installing the retired `tools` package; the workflow now requests only `platform-tools` explicitly.
-- Android CI limits emulator boot polling to 180 seconds and the full job to 20 minutes, so an unavailable ADB device cannot consume the previous 40-minute job limit.
+- The first emulator attempt also failed because the Ubuntu runner had no usable `/dev/kvm`; the runner disabled hardware acceleration, and the emulator rejected `-accel off`. Android CI now uses the macOS 15 ARM runner with the matching `arm64-v8a` system image, which can use the host hypervisor. Emulator boot polling is capped at 300 seconds and the full job at 20 minutes.
 - **Local verification:** `:family-location:compileDebugAndroidTestKotlin` passed. The instrumentation tests have not yet been executed on an emulator locally; rely on the new Actions job result for runtime execution.
 
 ## Confirmed product decisions

@@ -29,7 +29,7 @@ jobs:
       - run: npm run typecheck
 
   android-native:
-    runs-on: ubuntu-latest
+    runs-on: macos-15
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -50,8 +50,8 @@ jobs:
         with:
           api-level: 35
           target: google_apis
-          arch: x86_64
+          arch: arm64-v8a
           profile: pixel_2
-          emulator-boot-timeout: 180
+          emulator-boot-timeout: 300
           disable-animations: true
           script: cd android && ./gradlew :family-location:connectedDebugAndroidTest
