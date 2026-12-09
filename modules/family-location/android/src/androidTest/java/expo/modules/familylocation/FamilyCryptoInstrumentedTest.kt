@@ -1,0 +1,185 @@
+package expo.modules.familylocation
+
+import android.content.Context
+import android.util.Base64
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.spec.ECGenParameterSpec
+import javax.crypto.Cipher
+import javax.crypto.KeyAgreement
+import javax.crypto.Mac
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+import org.json.JSONArray
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class FamilyCryptoInstrumentedTest {
+  private lateinit var context: Context
+  private lateinit var familyId: String
+  private lateinit var ownerKeyPair: KeyPair
+  private lateinit var ownerDeviceId: String
+  private lateinit var recipientDeviceId: String
+
+  @Before
+  fun setUp() {
+    context = ApplicationProvider.getApplicationContext()
+    familyId = "test_family_${java.util.UUID.randomUUID()}"
+    ownerKeyPair = KeyPairGenerator.getInstance("EC").apply {
+      initialize(ECGenParameterSpec("secp256r1"))
+    }.generateKeyPair()
+    ownerDeviceId = "dev_test_owner"
+    recipientDeviceId = FamilyIdentity.identity()["deviceId"] as String
+  }
+
+  @After
+  fun tearDown() {
+    FamilyCrypto.deleteKey(context, familyId)
+  }
+
+  @Test
+  fun importsValidPackageAndPersistsMatchingEpoch() {
+    val key = ByteArray(32) { (it + 1).toByte() }
+    val keyPackage = createPackage(key, epoch = 1)
+
+    importPackage(keyPackage, epoch = 1)
+
+    assertTrue(FamilyCrypto.hasKey(context, familyId))
+    assertEquals(1, FamilyCrypto.keyEpoch(context, familyId))
+    val confirmation = FamilyCrypto.keyConfirmation(context, familyId, 1)
+    assertTrue(confirmation.isNotBlank())
+    val aad = "native-key-import-roundtrip"
+    val encrypted = FamilyCrypto.encrypt(context, familyId, "valid key", aad)
+    assertEquals(
+      "valid key",
+      FamilyCrypto.decrypt(context, familyId, encrypted["nonce"]!!, encrypted["ciphertext"]!!, aad),
+    )
+  }
+
+  @Test
+  fun rejectsTamperedCiphertextWithoutStoringKeyOrEpoch() {
+    val keyPackage = createPackage(ByteArray(32) { 7 }, epoch = 1)
+    val tampered = keyPackage.copy(ciphertext = flipBase64Character(keyPackage.ciphertext))
+
+    assertThrows(Exception::class.java) { importPackage(tampered, epoch = 1) }
+
+    assertFalse(FamilyCrypto.hasKey(context, familyId))
+    assertEquals(0, FamilyCrypto.keyEpoch(context, familyId))
+  }
+
+  @Test
+  fun rejectsWrongSenderAndRecipientBindings() {
+    val key = ByteArray(32) { 9 }
+    val validPackage = createPackage(key, epoch = 1)
+
+    assertThrows(Exception::class.java) {
+      FamilyCrypto.importKeyFromMember(
+        context, familyId, ownerPublicKey(), validPackage.nonce, validPackage.ciphertext,
+        "dev_wrong_sender", recipientDeviceId, 1,
+      )
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      FamilyCrypto.importKeyFromMember(
+        context, familyId, ownerPublicKey(), validPackage.nonce, validPackage.ciphertext,
+        ownerDeviceId, "dev_wrong_recipient", 1,
+      )
+    }
+
+    assertFalse(FamilyCrypto.hasKey(context, familyId))
+    assertEquals(0, FamilyCrypto.keyEpoch(context, familyId))
+  }
+
+  @Test
+  fun ignoresReplayedEpochAndDoesNotReplaceNewerKey() {
+    val first = createPackage(ByteArray(32) { 1 }, epoch = 1)
+    importPackage(first, epoch = 1)
+
+    val second = createPackage(ByteArray(32) { 2 }, epoch = 2)
+    importPackage(second, epoch = 2)
+    val epochTwoConfirmation = FamilyCrypto.keyConfirmation(context, familyId, 2)
+
+    FamilyCrypto.importKeyFromMember(
+      context, familyId, ownerPublicKey(), first.nonce, first.ciphertext,
+      ownerDeviceId, recipientDeviceId, 1,
+    )
+
+    assertEquals(2, FamilyCrypto.keyEpoch(context, familyId))
+    assertEquals(epochTwoConfirmation, FamilyCrypto.keyConfirmation(context, familyId, 2))
+  }
+
+  @Test
+  fun failedNewEpochImportLeavesExistingKeyAndEpochIntact() {
+    val first = createPackage(ByteArray(32) { 3 }, epoch = 1)
+    importPackage(first, epoch = 1)
+    val epochOneConfirmation = FamilyCrypto.keyConfirmation(context, familyId, 1)
+    val tamperedNewEpoch = createPackage(ByteArray(32) { 4 }, epoch = 2).let {
+      it.copy(ciphertext = flipBase64Character(it.ciphertext))
+    }
+
+    assertThrows(Exception::class.java) { importPackage(tamperedNewEpoch, epoch = 2) }
+
+    assertEquals(1, FamilyCrypto.keyEpoch(context, familyId))
+    assertEquals(epochOneConfirmation, FamilyCrypto.keyConfirmation(context, familyId, 1))
+  }
+
+  private data class KeyPackage(val nonce: String, val ciphertext: String)
+
+  private fun ownerPublicKey() =
+    Base64.encodeToString(ownerKeyPair.public.encoded, Base64.NO_WRAP)
+
+  private fun importPackage(keyPackage: KeyPackage, epoch: Int) {
+    FamilyCrypto.importKeyFromMember(
+      context, familyId, ownerPublicKey(), keyPackage.nonce, keyPackage.ciphertext,
+      ownerDeviceId, recipientDeviceId, epoch,
+    )
+  }
+
+  private fun createPackage(key: ByteArray, epoch: Int): KeyPackage {
+    val recipientPublicKey = Base64.decode(FamilyCrypto.exchangePublicKey(), Base64.DEFAULT)
+    val peer = java.security.KeyFactory.getInstance("EC")
+      .generatePublic(java.security.spec.X509EncodedKeySpec(recipientPublicKey))
+    val agreement = KeyAgreement.getInstance("ECDH")
+    agreement.init(ownerKeyPair.private)
+    agreement.doPhase(peer, true)
+    val sharedSecret = agreement.generateSecret()
+    val wrappingKey = try {
+      val mac = Mac.getInstance("HmacSHA256")
+      mac.init(SecretKeySpec(familyId.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+      val pseudorandomKey = mac.doFinal(sharedSecret)
+      mac.init(SecretKeySpec(pseudorandomKey, "HmacSHA256"))
+      mac.doFinal("family-key-wrap-v1".toByteArray(Charsets.UTF_8) + byteArrayOf(1)).copyOf(32)
+    } finally {
+      sharedSecret.fill(0)
+    }
+
+    try {
+      val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+      cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(wrappingKey, "AES"))
+      cipher.updateAAD(
+        JSONArray().put("family-key-v1").put(familyId).put(ownerDeviceId)
+          .put(recipientDeviceId).put(epoch).toString().toByteArray(Charsets.UTF_8),
+      )
+      return KeyPackage(
+        Base64.encodeToString(cipher.iv, Base64.NO_WRAP),
+        Base64.encodeToString(cipher.doFinal(key), Base64.NO_WRAP),
+      )
+    } finally {
+      wrappingKey.fill(0)
+    }
+  }
+
+  private fun flipBase64Character(value: String): String {
+    val index = value.lastIndexOf('=').let { if (it >= 0) it - 1 else value.lastIndex }
+    val replacement = if (value[index] == 'A') 'B' else 'A'
+    return value.substring(0, index) + replacement + value.substring(index + 1)
+  }
+}
