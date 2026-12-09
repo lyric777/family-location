@@ -1,6 +1,6 @@
 # Phase 2.3 - Secure family location synchronization
 
-Updated: 2026-12-07. This document captures Phase 2.3 requirements and progress. The 2026-10-31 handoff is a historical snapshot; the dated progress entries below and the current acceptance gate supersede it. Phase 2.3.2 interactive family-management flows passed within the limited scope documented below, but Phase 2.3 as a whole is not accepted.
+Updated: 2026-12-09. This document captures Phase 2.3 requirements and progress. The 2026-10-31 handoff is a historical snapshot; the dated progress entries below and the current acceptance gate supersede it. Phase 2.3.2 interactive family-management flows passed within the limited scope documented below, but Phase 2.3 as a whole is not accepted.
 
 ## 2026-11-24 Phase 2.3.2 two-device acceptance closeout
 
@@ -69,6 +69,13 @@ Updated: 2026-12-07. This document captures Phase 2.3 requirements and progress.
 - A successful sync resets the delay. Rotation-pending and no-fresh-location states remain on the normal interval rather than being treated as transport failures.
 - The next scheduled attempt is exposed in the native diagnostic snapshot and shown in the UI. Explicit stop clears the scheduled time and cancels future attempts.
 - This is an in-process foreground-service schedule; it does not promise exact timing during Doze, OEM process restrictions, or device restart. Device behavior still needs acceptance testing.
+
+## 2026-12-09 Android key-import instrumentation tests
+
+- Added Android instrumentation coverage using the real Android Keystore-backed recipient exchange key and AES-GCM implementation: valid package import and key/epoch persistence, tampered ciphertext rejection, sender/recipient AAD binding, stale-epoch replay rejection, and preservation of the existing key/epoch after a failed newer-epoch import.
+- Key import now rejects a mismatched local recipient ID and non-positive epochs before attempting ECDH or changing stored state.
+- The `android-native` GitHub Actions job launches an API 35 emulator and runs `:family-location:connectedDebugAndroidTest`, so these tests will report directly in the Validation workflow.
+- **Local verification:** `:family-location:compileDebugAndroidTestKotlin` passed. The instrumentation tests have not yet been executed on an emulator locally; rely on the new Actions job result for runtime execution.
 
 ## Confirmed product decisions
 
@@ -264,7 +271,7 @@ OPPO physical Android phone created a family, emulator joined via the LAN relay,
 
 ## Next steps and acceptance gate
 
-1. Add Android-native tests for key-package import: tampered ciphertext, wrong sender/recipient, stale epoch replay, and atomic key/epoch persistence.
+1. Check the `android-native` Validation Actions job result and fix any emulator-only failures.
 2. Verify with OPPO + emulator that a running Member service receives an already-distributed rotated key while the React UI is absent, confirms the new epoch, and resumes encrypted location sync only after rotation completes.
 3. Verify revoke/leave/dissolve, restart and network-loss behavior; confirm revoked devices cannot publish or read snapshots and no stale peer coordinates remain visible.
 4. Tune retry/backoff and address Relay durability/recovery before any production use.

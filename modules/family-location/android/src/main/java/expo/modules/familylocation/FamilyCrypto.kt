@@ -86,6 +86,10 @@ object FamilyCrypto {
 
   @Synchronized
   fun importKeyFromMember(context: Context, familyId: String, senderPublicKey: String, nonce: String, ciphertext: String, senderId: String, recipientId: String, epoch: Int) {
+    require(familyId.isNotBlank()) { "Family ID is required" }
+    require(senderId.isNotBlank()) { "Sender device ID is required" }
+    require(recipientId == FamilyIdentity.identity()["deviceId"]) { "Key package recipient mismatch" }
+    require(epoch > 0) { "Key package epoch must be positive" }
     val currentEpoch = keyEpoch(context, familyId)
     if (epoch <= currentEpoch) return
     val wrapping = exchangeKey(senderPublicKey, familyId)
