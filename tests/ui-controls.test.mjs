@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const appSource = await readFile(new URL('../app/index.tsx', import.meta.url), 'utf8');
+
+test('family screen keeps native sync status without temporary manual controls', () => {
+  assert.match(appSource, /Native location sync:/);
+  assert.doesNotMatch(appSource, /Sync family key/);
+  assert.doesNotMatch(appSource, /Manual location test/);
+  assert.doesNotMatch(appSource, /Publish my location \(test\)/);
+  assert.doesNotMatch(appSource, /Read family locations \(test\)/);
+  assert.doesNotMatch(appSource, /publishCurrentLocation|readFamilyLocations/);
+});

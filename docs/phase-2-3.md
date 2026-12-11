@@ -1,6 +1,6 @@
 # Phase 2.3 - Secure family location synchronization
 
-Updated: 2026-12-09. This document captures Phase 2.3 requirements and progress. The 2026-10-31 handoff is a historical snapshot; the dated progress entries below and the current acceptance gate supersede it. Phase 2.3.2 interactive family-management flows passed within the limited scope documented below, but Phase 2.3 as a whole is not accepted.
+Updated: 2026-12-11. This document captures Phase 2.3 requirements and progress. The 2026-10-31 handoff is a historical snapshot; the dated progress entries below and the current acceptance gate supersede it. Phase 2.3.2 interactive family-management flows passed within the limited scope documented below, but Phase 2.3 as a whole is not accepted.
 
 ## 2026-11-24 Phase 2.3.2 two-device acceptance closeout
 
@@ -78,6 +78,12 @@ Updated: 2026-12-09. This document captures Phase 2.3 requirements and progress.
 - The first CI attempt failed during SDK setup because `setup-android@v3` defaults to installing the retired `tools` package; the workflow now requests only `platform-tools` explicitly.
 - Attempts to run an emulator on GitHub-hosted Ubuntu and macOS runners both failed before instrumentation tests could run. CI therefore does not launch a virtual device; Android Keystore runtime tests and device acceptance remain for manual execution on the user's Android device.
 - **Local verification:** `:family-location:compileDebugAndroidTestKotlin` passed. Runtime instrumentation and physical-device acceptance are still pending.
+
+## 2026-12-11 CI build setup and temporary controls
+
+- Validation run #106 failed before Gradle started because the workflow tried to `cd android`, but Expo's generated native project is ignored by Git and was absent from the clean GitHub checkout. The Android job now runs `expo prebuild --platform android --no-install` before invoking Gradle.
+- Removed the temporary manual key-sync and location publish/read controls from the family screen. Native background sync status and automatically refreshed peer locations remain visible; the sync helper is still used by the automatic family lifecycle.
+- Added a source-level UI regression test for the removed debug labels and retained native sync status.
 
 ## Confirmed product decisions
 
@@ -266,14 +272,14 @@ OPPO physical Android phone created a family, emulator joined via the LAN relay,
 2. Ensure owner authorization, device identity binding, invite redemption, and membership mutations cannot be spoofed or raced. New membership and invitation flows need adversarial tests.
 3. Key epoch writes and key replacement must be crash-safe; old epochs must not be re-imported. Ensure revocation cannot be bypassed with stale packages.
 4. Pairing should remain pending until both endpoints prove possession of the same family key. Owner should automatically notice newly joined members while in foreground.
-5. The current React screen exposes manual "Sync family key" for debugging; remove from final user UX.
+5. Temporary manual key-sync and location diagnostic controls have been removed; continue validating the automatic flow on real devices.
 6. Compile and test native P-256 ECDH with Android Keystore on the OPPO and emulator; check API support and device differences.
 7. Use transport authentication and content encryption together; verify relay does not log plaintext positions.
 8. Keep release acceptance separate from code-complete claims.
 
 ## Next steps and acceptance gate
 
-1. Check the `android-native` Validation Actions job result and fix any emulator-only failures.
+1. Confirm the Android instrumentation-test compilation job passes in Validation; instrumentation runtime and device acceptance remain manual.
 2. Verify with OPPO + emulator that a running Member service receives an already-distributed rotated key while the React UI is absent, confirms the new epoch, and resumes encrypted location sync only after rotation completes.
 3. Verify revoke/leave/dissolve, restart and network-loss behavior; confirm revoked devices cannot publish or read snapshots and no stale peer coordinates remain visible.
 4. Tune retry/backoff and address Relay durability/recovery before any production use.
