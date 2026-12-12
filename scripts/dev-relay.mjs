@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { randomInt, randomUUID, createHash, createPublicKey, verify } from 'node:crypto';
+import { pruneExpiredChallenges } from './challenge-store.mjs';
 
 const port = Number(process.env.PORT || 8787);
 const families = new Map();
@@ -7,6 +8,8 @@ const invites = new Map();
 const challenges = new Map();
 const revokedMemberships = new Map();
 const dissolvedFamilies = new Map();
+const challengeCleanupTimer = setInterval(() => pruneExpiredChallenges(challenges), 60_000);
+challengeCleanupTimer.unref();
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const code = () => Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('');
 const newInvite = (familyId) => {
@@ -32,7 +35,8 @@ const authenticate = (req, family, action, bodyText) => {
   const signature = req.headers['x-auth-signature'];
   const entry = member(family, deviceId);
   const challenge = challenges.get(nonce);
-  if (!entry || !challenge || challenge.deviceId !== deviceId || challenge.familyId !== family.familyId || challenge.action !== action || challenge.expiresAt < Date.now()) return false;
+  if (challenge?.expiresAt <= Date.now()) challenges.delete(nonce);
+  if (!entry || !challenge || challenge.deviceId !== deviceId || challenge.familyId !== family.familyId || challenge.action !== action || challenge.expiresAt <= Date.now()) return false;
   challenges.delete(nonce);
   try {
     return verify('sha256', Buffer.from(JSON.stringify([action, family.familyId, nonce, req.method, req.url, requestDigest(bodyText)])), createPublicKey({ key: Buffer.from(entry.publicKey, 'base64'), format: 'der', type: 'spki' }), Buffer.from(signature, 'base64'));
@@ -83,6 +87,7 @@ http.createServer(async (req, res) => {
       }
       if (!family) return json(res, 404, { code: 'FAMILY_NOT_FOUND', error: 'Family not found on relay' });
       if (!member(family, b.deviceId) || !['members', 'publish', 'snapshot', 'key-register', 'key-read', 'key-send', 'revoke', 'leave', 'dissolve', 'rotation-complete', 'key-ready', 'key-status', 'invite-create'].includes(b.action)) return json(res, 403, { error: 'Not a family member' });
+      pruneExpiredChallenges(challenges);
       const nonce = randomUUID();
       challenges.set(nonce, { deviceId: b.deviceId, familyId: b.familyId, action: b.action, expiresAt: Date.now() + 60_000 });
       return json(res, 200, { nonce });
