@@ -1,6 +1,6 @@
 # Phase 2.3 - Secure family location synchronization
 
-Updated: 2026-12-11. This document captures Phase 2.3 requirements and progress. The 2026-10-31 handoff is a historical snapshot; the dated progress entries below and the current acceptance gate supersede it. Phase 2.3.2 interactive family-management flows passed within the limited scope documented below, but Phase 2.3 as a whole is not accepted.
+Updated: 2026-12-12. This document captures Phase 2.3 requirements and progress. The 2026-10-31 handoff is a historical snapshot; the dated progress entries below and the current acceptance gate supersede it. Phase 2.3.2 interactive family-management flows passed within the limited scope documented below, but Phase 2.3 as a whole is not accepted.
 
 ## 2026-11-24 Phase 2.3.2 two-device acceptance closeout
 
@@ -84,6 +84,11 @@ Updated: 2026-12-11. This document captures Phase 2.3 requirements and progress.
 - Validation run #106 failed before Gradle started because the workflow tried to `cd android`, but Expo's generated native project is ignored by Git and was absent from the clean GitHub checkout. The Android job now runs `expo prebuild --platform android --no-install` before invoking Gradle.
 - Removed the temporary manual key-sync and location publish/read controls from the family screen. Native background sync status and automatically refreshed peer locations remain visible; the sync helper is still used by the automatic family lifecycle.
 - Added a source-level UI regression test for the removed debug labels and retained native sync status.
+
+## 2026-12-12 Relay challenge cleanup
+
+- Expired 60-second authentication challenges are now pruned when new challenges are issued and once per minute while the Relay is running. An expired challenge presented for authentication is also discarded immediately.
+- Added boundary and retention tests for the challenge cleanup helper; this is Relay memory hygiene, not a device-acceptance change.
 
 ## Confirmed product decisions
 
