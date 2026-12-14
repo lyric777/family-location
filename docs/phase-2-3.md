@@ -90,6 +90,11 @@ Updated: 2026-12-12. This document captures Phase 2.3 requirements and progress.
 - Expired 60-second authentication challenges are now pruned when new challenges are issued and once per minute while the Relay is running. An expired challenge presented for authentication is also discarded immediately.
 - Added boundary and retention tests for the challenge cleanup helper; this is Relay memory hygiene, not a device-acceptance change.
 
+## 2026-12-14 Relay invite cleanup
+
+- Used and expired family invitations are now pruned during join requests and once per minute while the Relay is running. The join boundary uses `expiresAt <= now`, so an invitation is no longer accepted at its exact expiry instant.
+- Added boundary and retention tests for the invite cleanup helper; this is Relay memory hygiene and does not replace real-device invitation acceptance.
+
 ## Confirmed product decisions
 
 - Android-first, React Native UI and native Android foreground location service; no GMS dependency for core location or cryptography.

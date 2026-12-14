@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { randomInt, randomUUID, createHash, createPublicKey, verify } from 'node:crypto';
 import { pruneExpiredChallenges } from './challenge-store.mjs';
+import { pruneUsedOrExpiredInvites } from './invite-store.mjs';
 
 const port = Number(process.env.PORT || 8787);
 const families = new Map();
@@ -10,6 +11,8 @@ const revokedMemberships = new Map();
 const dissolvedFamilies = new Map();
 const challengeCleanupTimer = setInterval(() => pruneExpiredChallenges(challenges), 60_000);
 challengeCleanupTimer.unref();
+const inviteCleanupTimer = setInterval(() => pruneUsedOrExpiredInvites(invites), 60_000);
+inviteCleanupTimer.unref();
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const code = () => Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('');
 const newInvite = (familyId) => {
@@ -57,8 +60,9 @@ http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && req.url === '/v1/families/join') {
       const b = await read(req);
+      pruneUsedOrExpiredInvites(invites);
       const invite = invites.get(String(b.inviteCode || '').toUpperCase());
-      if (!invite || invite.expiresAt < Date.now() || invite.uses >= 1) return json(res, 404, { error: 'Invite invalid or expired' });
+      if (!invite || invite.expiresAt <= Date.now() || invite.uses >= 1) return json(res, 404, { error: 'Invite invalid or expired' });
       if (!validKey(b.devicePublicKey) || deviceIdFor(b.devicePublicKey) !== b.deviceId) return json(res, 400, { error: 'Invalid device identity' });
       const family = families.get(invite.familyId);
       if (family.members.has(b.deviceId)) return json(res, 409, { error: 'Device already joined' });
