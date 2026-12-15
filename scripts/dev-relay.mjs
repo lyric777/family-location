@@ -2,6 +2,7 @@ import http from 'node:http';
 import { randomInt, randomUUID, createHash, createPublicKey, verify } from 'node:crypto';
 import { pruneExpiredChallenges } from './challenge-store.mjs';
 import { pruneUsedOrExpiredInvites } from './invite-store.mjs';
+import { LOCATION_FRESHNESS_MS, pruneStaleLocations } from './location-store.mjs';
 
 const port = Number(process.env.PORT || 8787);
 const families = new Map();
@@ -13,6 +14,10 @@ const challengeCleanupTimer = setInterval(() => pruneExpiredChallenges(challenge
 challengeCleanupTimer.unref();
 const inviteCleanupTimer = setInterval(() => pruneUsedOrExpiredInvites(invites), 60_000);
 inviteCleanupTimer.unref();
+const locationCleanupTimer = setInterval(() => {
+  for (const family of families.values()) pruneStaleLocations(family.latest);
+}, 60_000);
+locationCleanupTimer.unref();
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const code = () => Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('');
 const newInvite = (familyId) => {
@@ -252,12 +257,17 @@ http.createServer(async (req, res) => {
       return json(res, 200, { keyEpoch: family.keyEpoch, rotationRequired: true });
     }
     if (req.method === 'GET' && action === 'members') return json(res, 200, { familyId: family.familyId, members: publicMembers(family) });
-    if (req.method === 'GET' && action === 'snapshot') return json(res, 200, { familyId: family.familyId, devices: [...family.latest.values()] });
+    if (req.method === 'GET' && action === 'snapshot') {
+      pruneStaleLocations(family.latest);
+      return json(res, 200, { familyId: family.familyId, devices: [...family.latest.values()] });
+    }
     if (req.method === 'POST' && action === 'publish') {
       if (family.rotationRequired) return json(res, 409, { error: 'Key rotation required' });
       const b = JSON.parse(bodyText);
       const e = b.envelope;
-      if (!e || e.version !== 1 || e.kind !== 'location' || e.familyId !== family.familyId || e.senderDeviceId !== req.headers['x-device-id'] || typeof e.messageId !== 'string' || e.messageId.length < 1 || e.messageId.length > 128 || typeof e.ciphertext !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(e.ciphertext) || e.ciphertext.length < 24 || e.ciphertext.length > 8192 || typeof e.nonce !== 'string' || !/^[A-Za-z0-9+/]{16}$/.test(e.nonce) || !Number.isSafeInteger(e.sentAtMs) || e.sentAtMs > Date.now() + 60_000 || Date.now() - e.sentAtMs > 5 * 60_000) return json(res, 400, { error: 'Invalid envelope' });
+      const now = Date.now();
+      if (!e || e.version !== 1 || e.kind !== 'location' || e.familyId !== family.familyId || e.senderDeviceId !== req.headers['x-device-id'] || typeof e.messageId !== 'string' || e.messageId.length < 1 || e.messageId.length > 128 || typeof e.ciphertext !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(e.ciphertext) || e.ciphertext.length < 24 || e.ciphertext.length > 8192 || typeof e.nonce !== 'string' || !/^[A-Za-z0-9+/]{16}$/.test(e.nonce) || !Number.isSafeInteger(e.sentAtMs) || e.sentAtMs > now + 60_000 || now - e.sentAtMs > LOCATION_FRESHNESS_MS) return json(res, 400, { error: 'Invalid envelope' });
+      pruneStaleLocations(family.latest, now);
       const previous = family.latest.get(e.senderDeviceId);
       if (previous && e.sentAtMs <= previous.envelope.sentAtMs) return json(res, 409, { error: 'Stale location' });
       family.latest.set(e.senderDeviceId, { deviceId: e.senderDeviceId, envelope: e, receivedAtMs: Date.now() });

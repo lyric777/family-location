@@ -1,6 +1,6 @@
 # Phase 2.3 - Secure family location synchronization
 
-Updated: 2026-12-12. This document captures Phase 2.3 requirements and progress. The 2026-10-31 handoff is a historical snapshot; the dated progress entries below and the current acceptance gate supersede it. Phase 2.3.2 interactive family-management flows passed within the limited scope documented below, but Phase 2.3 as a whole is not accepted.
+Updated: 2026-12-15. This document captures Phase 2.3 requirements and progress. The 2026-10-31 handoff is a historical snapshot; the dated progress entries below and the current acceptance gate supersede it. Phase 2.3.2 interactive family-management flows passed within the limited scope documented below, but Phase 2.3 as a whole is not accepted.
 
 ## 2026-11-24 Phase 2.3.2 two-device acceptance closeout
 
@@ -94,6 +94,11 @@ Updated: 2026-12-12. This document captures Phase 2.3 requirements and progress.
 
 - Used and expired family invitations are now pruned during join requests and once per minute while the Relay is running. The join boundary uses `expiresAt <= now`, so an invitation is no longer accepted at its exact expiry instant.
 - Added boundary and retention tests for the invite cleanup helper; this is Relay memory hygiene and does not replace real-device invitation acceptance.
+
+## 2026-12-15 Relay location freshness cleanup
+
+- Stale location entries are now pruned from Relay family snapshots, on location publication, and once per minute. Entries use the existing five-minute envelope freshness limit, and future or malformed timestamps are excluded.
+- Added a regression test for fresh, boundary, stale, future, and malformed location-cache entries. This remains Relay memory hygiene and does not replace real-device location acceptance.
 
 ## Confirmed product decisions
 

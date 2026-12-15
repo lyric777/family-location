@@ -14,7 +14,7 @@
     "test:ui": "node --test tests/ui-controls.test.mjs",
     "ios": "expo run:ios",
     "android:preview": "expo export --platform android && cd android && gradlew.bat app:assembleRelease",
-    "test:relay": "node --test tests/relay.test.mjs tests/revocation.test.mjs tests/location.test.mjs tests/challenge-store.test.mjs tests/invite-store.test.mjs"
+    "test:relay": "node --test tests/relay.test.mjs tests/revocation.test.mjs tests/location.test.mjs tests/challenge-store.test.mjs tests/invite-store.test.mjs tests/location-store.test.mjs"
   },
   "dependencies": {
     "expo": "~54.0.0",
