@@ -19,3 +19,9 @@ test('family screen clears peer locations when native sync is not complete', () 
     /if \(current\.locationSyncStatus === 'SYNCED' \|\| current\.locationSyncStatus === 'SYNCED_WITH_SKIPS'\)[\s\S]*?setPeerLocations\(\[\]\);/,
   );
 });
+
+test('family screen hides peer locations outside the native freshness window', () => {
+  assert.match(appSource, /MAX_PEER_LOCATION_AGE_MS = 5 \* 60_000/);
+  assert.match(appSource, /MAX_PEER_LOCATION_FUTURE_MS = 60_000/);
+  assert.match(appSource, /Number\.isSafeInteger\(item\.timestampMs\)[\s\S]*?item\.timestampMs <= now \+ MAX_PEER_LOCATION_FUTURE_MS[\s\S]*?now - item\.timestampMs <= MAX_PEER_LOCATION_AGE_MS/);
+});

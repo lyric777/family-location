@@ -20,6 +20,8 @@ import { provisionFamilyKey } from '../src/core/family/keyProvisioning';
 import { ownerRevocationMessage, verifyOwnerRevocation, type OwnerRevocationStatement } from '../src/core/family/ownerRevocation';
 
 const MODES: LocationMode[] = ['IDLE', 'MOVING', 'LIVE'];
+const MAX_PEER_LOCATION_AGE_MS = 5 * 60_000;
+const MAX_PEER_LOCATION_FUTURE_MS = 60_000;
 
 const EMPTY_SNAPSHOT: NativeLocationSnapshot = {
   sharingEnabled: false,
@@ -214,8 +216,12 @@ export default function HomeScreen() {
       const current = FamilyLocation.getSnapshot();
       setSnapshot(current);
       if (current.locationSyncStatus === 'SYNCED' || current.locationSyncStatus === 'SYNCED_WITH_SKIPS') {
+        const now = Date.now();
         setPeerLocations((current.peerLocations ?? [])
-          .filter((item) => item.deviceId !== familyRef.current.device.deviceId)
+          .filter((item) => item.deviceId !== familyRef.current.device.deviceId &&
+            Number.isSafeInteger(item.timestampMs) && item.timestampMs > 0 &&
+            item.timestampMs <= now + MAX_PEER_LOCATION_FUTURE_MS &&
+            now - item.timestampMs <= MAX_PEER_LOCATION_AGE_MS)
           .map((item) => ({
             deviceId: item.deviceId,
             latitude: item.latitude,
