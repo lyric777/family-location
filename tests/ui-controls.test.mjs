@@ -12,3 +12,10 @@ test('family screen keeps native sync status without temporary manual controls',
   assert.doesNotMatch(appSource, /Read family locations \(test\)/);
   assert.doesNotMatch(appSource, /publishCurrentLocation|readFamilyLocations/);
 });
+
+test('family screen clears peer locations when native sync is not complete', () => {
+  assert.match(
+    appSource,
+    /if \(current\.locationSyncStatus === 'SYNCED' \|\| current\.locationSyncStatus === 'SYNCED_WITH_SKIPS'\)[\s\S]*?setPeerLocations\(\[\]\);/,
+  );
+});

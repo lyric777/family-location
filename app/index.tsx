@@ -222,6 +222,8 @@ export default function HomeScreen() {
             longitude: item.longitude,
             timestampMs: item.timestampMs,
           })));
+      } else {
+        setPeerLocations([]);
       }
     }
   }, []);
