@@ -62,7 +62,10 @@ export default function HomeScreen() {
   const [pairingError, setPairingError] = useState('');
   const [identityReady, setIdentityReady] = useState(false);
   const [keyStatus, setKeyStatus] = useState('Not checked');
-  const [peerLocations, setPeerLocations] = useState<Array<{ deviceId: string; latitude: number; longitude: number; timestampMs: number }>>([]);
+  const [peerLocations, setPeerLocations] = useState<{
+    familyId: string | null;
+    locations: { deviceId: string; latitude: number; longitude: number; timestampMs: number }[];
+  }>({ familyId: null, locations: [] });
   const [revocationDiagnostic, setRevocationDiagnostic] = useState('');
   const [familyUnavailable, setFamilyUnavailable] = useState(false);
   const relay = getConfiguredRelay();
@@ -217,19 +220,22 @@ export default function HomeScreen() {
       setSnapshot(current);
       if (current.locationSyncStatus === 'SYNCED' || current.locationSyncStatus === 'SYNCED_WITH_SKIPS') {
         const now = Date.now();
-        setPeerLocations((current.peerLocations ?? [])
-          .filter((item) => item.deviceId !== familyRef.current.device.deviceId &&
-            Number.isSafeInteger(item.timestampMs) && item.timestampMs > 0 &&
-            item.timestampMs <= now + MAX_PEER_LOCATION_FUTURE_MS &&
-            now - item.timestampMs <= MAX_PEER_LOCATION_AGE_MS)
-          .map((item) => ({
-            deviceId: item.deviceId,
-            latitude: item.latitude,
-            longitude: item.longitude,
-            timestampMs: item.timestampMs,
-          })));
+        setPeerLocations({
+          familyId: familyRef.current.familyId,
+          locations: (current.peerLocations ?? [])
+            .filter((item) => item.deviceId !== familyRef.current.device.deviceId &&
+              Number.isSafeInteger(item.timestampMs) && item.timestampMs > 0 &&
+              item.timestampMs <= now + MAX_PEER_LOCATION_FUTURE_MS &&
+              now - item.timestampMs <= MAX_PEER_LOCATION_AGE_MS)
+            .map((item) => ({
+              deviceId: item.deviceId,
+              latitude: item.latitude,
+              longitude: item.longitude,
+              timestampMs: item.timestampMs,
+            })),
+        });
       } else {
-        setPeerLocations([]);
+        setPeerLocations({ familyId: familyRef.current.familyId, locations: [] });
       }
     }
   }, []);
@@ -444,7 +450,7 @@ export default function HomeScreen() {
               {snapshot.locationSyncLastError
                 ? <Text style={styles.error}>Native sync: {snapshot.locationSyncLastError}</Text>
                 : null}
-              {peerLocations.map(item => (
+              {(peerLocations.familyId === family.familyId ? peerLocations.locations : []).map(item => (
                 <Text key={item.deviceId} selectable style={styles.hint}>
                   {item.deviceId.slice(0, 16)}: {item.latitude.toFixed(5)}, {item.longitude.toFixed(5)}
                   {' · '}{new Date(item.timestampMs).toLocaleTimeString()}
