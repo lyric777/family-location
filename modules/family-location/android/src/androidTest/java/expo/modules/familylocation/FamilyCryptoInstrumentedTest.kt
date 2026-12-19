@@ -131,6 +131,35 @@ class FamilyCryptoInstrumentedTest {
     assertEquals(epochOneConfirmation, FamilyCrypto.keyConfirmation(context, familyId, 1))
   }
 
+  @Test
+  fun locationPayloadRejectsTamperedCiphertextAndMismatchedAad() {
+    FamilyCrypto.createKey(context, familyId, 1)
+    val aad = """["family-location-v1","$familyId","dev_sender","message-1",123456789,"location"]"""
+    val encrypted = FamilyCrypto.encrypt(context, familyId, """{"latitude":1.25}""", aad)
+
+    assertEquals(
+      """{"latitude":1.25}""",
+      FamilyCrypto.decrypt(context, familyId, encrypted["nonce"]!!, encrypted["ciphertext"]!!, aad),
+    )
+
+    val tamperedBytes = Base64.decode(encrypted["ciphertext"]!!, Base64.NO_WRAP)
+    tamperedBytes[0] = (tamperedBytes[0].toInt() xor 1).toByte()
+    val tamperedCiphertext = Base64.encodeToString(tamperedBytes, Base64.NO_WRAP)
+    assertThrows(Exception::class.java) {
+      FamilyCrypto.decrypt(context, familyId, encrypted["nonce"]!!, tamperedCiphertext, aad)
+    }
+
+    assertThrows(Exception::class.java) {
+      FamilyCrypto.decrypt(
+        context,
+        familyId,
+        encrypted["nonce"]!!,
+        encrypted["ciphertext"]!!,
+        """["family-location-v1","$familyId","dev_sender","message-2",123456789,"location"]""",
+      )
+    }
+  }
+
   private data class KeyPackage(val nonce: String, val ciphertext: String)
 
   private fun ownerPublicKey() =
