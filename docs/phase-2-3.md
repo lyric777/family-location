@@ -1,6 +1,6 @@
 # Phase 2.3 - Secure family location synchronization
 
-Updated: 2026-12-15. This document captures Phase 2.3 requirements and progress. The 2026-10-31 handoff is a historical snapshot; the dated progress entries below and the current acceptance gate supersede it. Phase 2.3.2 interactive family-management flows passed within the limited scope documented below, but Phase 2.3 as a whole is not accepted.
+Updated: 2026-12-19. This document captures Phase 2.3 requirements and progress. The 2026-10-31 handoff is a historical snapshot; the dated progress entries below and the current acceptance gate supersede it. Phase 2.3.2 interactive family-management flows passed within the limited scope documented below, but Phase 2.3 as a whole is not accepted.
 
 ## 2026-11-24 Phase 2.3.2 two-device acceptance closeout
 
@@ -99,6 +99,11 @@ Updated: 2026-12-15. This document captures Phase 2.3 requirements and progress.
 
 - Stale location entries are now pruned from Relay family snapshots, on location publication, and once per minute. Entries use the existing five-minute envelope freshness limit, and future or malformed timestamps are excluded.
 - Added a regression test for fresh, boundary, stale, future, and malformed location-cache entries. This remains Relay memory hygiene and does not replace real-device location acceptance.
+
+## 2026-12-19 native location crypto tests
+
+- Added Android instrumentation coverage for a family location payload AES-GCM round-trip, ciphertext tampering, and mismatched authenticated data.
+- Local `:family-location:compileDebugAndroidTestKotlin` passed. CI runs this compile task but does not execute instrumentation tests on a device; runtime Android Keystore and two-device acceptance remain outstanding.
 
 ## Confirmed product decisions
 
