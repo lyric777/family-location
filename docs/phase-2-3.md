@@ -105,6 +105,11 @@ Updated: 2026-12-19. This document captures Phase 2.3 requirements and progress.
 - Added Android instrumentation coverage for a family location payload AES-GCM round-trip, ciphertext tampering, and mismatched authenticated data.
 - Local `:family-location:compileDebugAndroidTestKotlin` passed. CI runs this compile task but does not execute instrumentation tests on a device; runtime Android Keystore and two-device acceptance remain outstanding.
 
+## 2026-12-20 peer location empty state
+
+- The family screen now explicitly reports when the active family has no fresh peer locations, instead of leaving an empty area below the sync status.
+- This is a UI affordance only; automated UI checks do not prove that two devices exchange locations successfully.
+
 ## Confirmed product decisions
 
 - Android-first, React Native UI and native Android foreground location service; no GMS dependency for core location or cryptography.

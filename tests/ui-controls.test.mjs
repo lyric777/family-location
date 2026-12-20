@@ -31,3 +31,10 @@ test('family screen only renders peer locations cached for the active family', (
   assert.match(appSource, /familyId: familyRef\.current\.familyId,[\s\S]*?locations: \(current\.peerLocations \?\? \[\]\)/);
   assert.match(appSource, /peerLocations\.familyId === family\.familyId \? peerLocations\.locations : \[\]/);
 });
+
+test('family screen explains when the active family has no fresh peer locations', () => {
+  assert.match(
+    appSource,
+    /family\.familyId && peerLocations\.familyId === family\.familyId && peerLocations\.locations\.length === 0[\s\S]*?No fresh family locations yet\./,
+  );
+});

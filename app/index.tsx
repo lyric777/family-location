@@ -450,6 +450,9 @@ export default function HomeScreen() {
               {snapshot.locationSyncLastError
                 ? <Text style={styles.error}>Native sync: {snapshot.locationSyncLastError}</Text>
                 : null}
+              {family.familyId && peerLocations.familyId === family.familyId && peerLocations.locations.length === 0
+                ? <Text style={styles.hint}>No fresh family locations yet.</Text>
+                : null}
               {(peerLocations.familyId === family.familyId ? peerLocations.locations : []).map(item => (
                 <Text key={item.deviceId} selectable style={styles.hint}>
                   {item.deviceId.slice(0, 16)}: {item.latitude.toFixed(5)}, {item.longitude.toFixed(5)}
