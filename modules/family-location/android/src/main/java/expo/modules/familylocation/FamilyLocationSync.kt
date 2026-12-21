@@ -2,6 +2,7 @@ package expo.modules.familylocation
 
 import android.content.Context
 import android.util.Base64
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -21,6 +22,13 @@ object FamilyLocationSync {
   private fun sha256Hex(value: ByteArray): String =
     MessageDigest.getInstance("SHA-256").digest(value).joinToString("") { "%02x".format(it.toInt() and 255) }
 
+  internal fun hasActiveMembership(membership: JSONObject, familyId: String): Boolean {
+    val role = membership.optString("role")
+    return membership.optString("familyId") == familyId &&
+      role in setOf("owner", "member") &&
+      !membership.has("pendingVerifiedRemoval")
+  }
+
   private fun request(baseUrl: String, path: String, method: String, body: String, familyId: String, action: String): JSONObject {
     val identity = FamilyIdentity.identity()
     val challenge = http(baseUrl, "/v1/auth/challenge", "POST",
@@ -29,6 +37,10 @@ object FamilyLocationSync {
     val digest = sha256Hex(body.toByteArray(Charsets.UTF_8))
     val signedMessage = org.json.JSONArray()
       .put(action).put(familyId).put(nonce).put(method).put(path).put(digest).toString()
+    Log.i(
+      "FamilyLocationSync",
+      "Auth input action=$action method=$method inputSha256=${sha256Hex(signedMessage.toByteArray(Charsets.UTF_8))}",
+    )
     val signature = FamilyIdentity.sign(signedMessage)
     val headers = mapOf(
       "x-device-id" to (identity["deviceId"] as String),
@@ -81,10 +93,9 @@ object FamilyLocationSync {
     val localMembershipText = FamilyIdentity.getMembership(context)
       ?: throw IllegalStateException("Local family membership is missing")
     val localMembership = JSONObject(localMembershipText)
-    if (localMembership.optString("familyId") != familyId ||
-      localMembership.optString("role") != "member" ||
-      localMembership.has("pendingVerifiedRemoval")) {
-      FamilyLocationStore.setSyncStatus(context, "WAITING", "Active member membership is required for background key sync")
+    val role = localMembership.optString("role")
+    if (!hasActiveMembership(localMembership, familyId)) {
+      FamilyLocationStore.setSyncStatus(context, "WAITING", "Active family membership is required for background key sync")
       return false
     }
 
@@ -113,7 +124,6 @@ object FamilyLocationSync {
     val identity = FamilyIdentity.identity()
     val localDeviceId = identity["deviceId"] as String
     val localPublicKey = identity["publicKey"] as String
-    val role = localMembership.optString("role")
     if (role == "owner") {
       if (ownerDeviceId != localDeviceId || deviceIdFor(localPublicKey) != localDeviceId) {
         throw IllegalStateException("Relay owner identity does not match this device")

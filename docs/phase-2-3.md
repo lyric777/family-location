@@ -115,6 +115,12 @@ Updated: 2026-12-19. This document captures Phase 2.3 requirements and progress.
 - Native sync errors now include the HTTP method and endpoint path. The development Relay logs a sanitized authentication failure category (for example, expired challenge or invalid signature) without logging signatures, nonces, request bodies, or coordinates.
 - These diagnostics distinguish the foreground service's Relay authentication from the UI's family-key Ready state; they do not themselves fix or verify device authentication.
 
+## 2026-12-21 allow Owner native location sync
+
+- Fixed a native sync guard that rejected every Owner before reaching the existing Owner key-epoch and exchange-key validation branch. Active Owner and Member memberships can now proceed; pending-removal and invalid-role memberships remain blocked.
+- The Member device's `invalid_signature` report is a separate authentication failure and is not addressed by this role-guard fix.
+- Added instrumentation coverage for Owner/Member acceptance and wrong-family, invalid-role, and pending-removal rejection. Native and Relay logs now emit a SHA-256 fingerprint of the canonical signature input on signature mismatch so client and server inputs can be compared without logging the signature or request body.
+
 ## Confirmed product decisions
 
 - Android-first, React Native UI and native Android foreground location service; no GMS dependency for core location or cryptography.

@@ -160,6 +160,31 @@ class FamilyCryptoInstrumentedTest {
     }
   }
 
+  @Test
+  fun backgroundSyncAcceptsActiveOwnerAndMemberMembershipOnly() {
+    assertTrue(FamilyLocationSync.hasActiveMembership(
+      org.json.JSONObject().put("familyId", familyId).put("role", "owner"),
+      familyId,
+    ))
+    assertTrue(FamilyLocationSync.hasActiveMembership(
+      org.json.JSONObject().put("familyId", familyId).put("role", "member"),
+      familyId,
+    ))
+    assertFalse(FamilyLocationSync.hasActiveMembership(
+      org.json.JSONObject().put("familyId", familyId).put("role", "guest"),
+      familyId,
+    ))
+    assertFalse(FamilyLocationSync.hasActiveMembership(
+      org.json.JSONObject().put("familyId", "another-family").put("role", "member"),
+      familyId,
+    ))
+    assertFalse(FamilyLocationSync.hasActiveMembership(
+      org.json.JSONObject().put("familyId", familyId).put("role", "member")
+        .put("pendingVerifiedRemoval", org.json.JSONObject().put("familyId", familyId)),
+      familyId,
+    ))
+  }
+
   private data class KeyPackage(val nonce: String, val ciphertext: String)
 
   private fun ownerPublicKey() =

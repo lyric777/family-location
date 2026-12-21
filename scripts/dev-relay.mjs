@@ -54,7 +54,13 @@ const authenticate = (req, family, action, bodyText) => {
   if (challenge.expiresAt <= Date.now()) return 'challenge_expired';
   challenges.delete(nonce);
   try {
-    const valid = verify('sha256', Buffer.from(JSON.stringify([action, family.familyId, nonce, req.method, req.url, requestDigest(bodyText)])), createPublicKey({ key: Buffer.from(entry.publicKey, 'base64'), format: 'der', type: 'spki' }), Buffer.from(signature, 'base64'));
+    const signedMessage = JSON.stringify([action, family.familyId, nonce, req.method, req.url, requestDigest(bodyText)]);
+    const valid = verify('sha256', Buffer.from(signedMessage), createPublicKey({ key: Buffer.from(entry.publicKey, 'base64'), format: 'der', type: 'spki' }), Buffer.from(signature, 'base64'));
+    if (!valid) {
+      const safePath = req.url.replace(/\/v1\/families\/[^/]+/, '/v1/families/:familyId');
+      const inputSha256 = createHash('sha256').update(signedMessage).digest('hex');
+      console.warn('[Relay] Signature mismatch', req.method, safePath, `action=${action}`, `inputSha256=${inputSha256}`);
+    }
     return valid ? null : 'invalid_signature';
   } catch { return 'invalid_signature'; }
 };
