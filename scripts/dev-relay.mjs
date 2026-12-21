@@ -43,12 +43,20 @@ const authenticate = (req, family, action, bodyText) => {
   const signature = req.headers['x-auth-signature'];
   const entry = member(family, deviceId);
   const challenge = challenges.get(nonce);
-  if (challenge?.expiresAt <= Date.now()) challenges.delete(nonce);
-  if (!entry || !challenge || challenge.deviceId !== deviceId || challenge.familyId !== family.familyId || challenge.action !== action || challenge.expiresAt <= Date.now()) return false;
+  const challengeExpired = challenge?.expiresAt <= Date.now();
+  if (challengeExpired) challenges.delete(nonce);
+  if (!entry) return 'unknown_device';
+  if (!challenge) return 'challenge_missing';
+  if (challengeExpired) return 'challenge_expired';
+  if (challenge.deviceId !== deviceId) return 'challenge_device_mismatch';
+  if (challenge.familyId !== family.familyId) return 'challenge_family_mismatch';
+  if (challenge.action !== action) return 'challenge_action_mismatch';
+  if (challenge.expiresAt <= Date.now()) return 'challenge_expired';
   challenges.delete(nonce);
   try {
-    return verify('sha256', Buffer.from(JSON.stringify([action, family.familyId, nonce, req.method, req.url, requestDigest(bodyText)])), createPublicKey({ key: Buffer.from(entry.publicKey, 'base64'), format: 'der', type: 'spki' }), Buffer.from(signature, 'base64'));
-  } catch { return false; }
+    const valid = verify('sha256', Buffer.from(JSON.stringify([action, family.familyId, nonce, req.method, req.url, requestDigest(bodyText)])), createPublicKey({ key: Buffer.from(entry.publicKey, 'base64'), format: 'der', type: 'spki' }), Buffer.from(signature, 'base64'));
+    return valid ? null : 'invalid_signature';
+  } catch { return 'invalid_signature'; }
 };
 
 http.createServer(async (req, res) => {
@@ -114,7 +122,12 @@ http.createServer(async (req, res) => {
       }
       return Buffer.concat(chunks).toString('utf8');
     })() : '';
-    if (!authenticate(req, family, action, bodyText)) return json(res, 403, { error: 'Authentication failed' });
+    const authenticationFailure = authenticate(req, family, action, bodyText);
+    if (authenticationFailure) {
+      const safePath = req.url.replace(/\/v1\/families\/[^/]+/, '/v1/families/:familyId');
+      console.warn('[Relay] Authentication failed', req.method, safePath, authenticationFailure);
+      return json(res, 403, { error: 'Authentication failed' });
+    }
     if (req.method === 'POST' && action === 'invite-create') {
       if (req.headers['x-device-id'] !== family.ownerDeviceId) {
         return json(res, 403, { error: 'Only owner can create invitations' });

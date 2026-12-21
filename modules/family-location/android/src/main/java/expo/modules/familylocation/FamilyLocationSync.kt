@@ -55,7 +55,7 @@ object FamilyLocationSync {
       val text = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
       if (code !in 200..299) {
         val error = try { JSONObject(text).optString("error") } catch (_: Exception) { "request failed" }
-        throw IllegalStateException("Relay $code: $error")
+        throw IllegalStateException("Relay $code ($method $path): $error")
       }
       return JSONObject(text)
     } finally {

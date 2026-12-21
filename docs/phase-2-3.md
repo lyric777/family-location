@@ -110,6 +110,11 @@ Updated: 2026-12-19. This document captures Phase 2.3 requirements and progress.
 - The family screen now explicitly reports when the active family has no fresh peer locations, instead of leaving an empty area below the sync status.
 - This is a UI affordance only; automated UI checks do not prove that two devices exchange locations successfully.
 
+## 2026-12-21 native Relay authentication diagnostics
+
+- Native sync errors now include the HTTP method and endpoint path. The development Relay logs a sanitized authentication failure category (for example, expired challenge or invalid signature) without logging signatures, nonces, request bodies, or coordinates.
+- These diagnostics distinguish the foreground service's Relay authentication from the UI's family-key Ready state; they do not themselves fix or verify device authentication.
+
 ## Confirmed product decisions
 
 - Android-first, React Native UI and native Android foreground location service; no GMS dependency for core location or cryptography.
