@@ -183,6 +183,21 @@ class FamilyCryptoInstrumentedTest {
         .put("pendingVerifiedRemoval", org.json.JSONObject().put("familyId", familyId)),
       familyId,
     ))
+    assertEquals(
+      "Saved membership belongs to a different family",
+      FamilyLocationSync.membershipBlockReason(
+        org.json.JSONObject().put("familyId", "another-family").put("role", "member"),
+        familyId,
+      ),
+    )
+    assertEquals(
+      "Verified family removal is pending",
+      FamilyLocationSync.membershipBlockReason(
+        org.json.JSONObject().put("familyId", familyId).put("role", "member")
+          .put("pendingVerifiedRemoval", org.json.JSONObject().put("familyId", familyId)),
+        familyId,
+      ),
+    )
   }
 
   private data class KeyPackage(val nonce: String, val ciphertext: String)

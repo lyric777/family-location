@@ -22,12 +22,16 @@ object FamilyLocationSync {
   private fun sha256Hex(value: ByteArray): String =
     MessageDigest.getInstance("SHA-256").digest(value).joinToString("") { "%02x".format(it.toInt() and 255) }
 
-  internal fun hasActiveMembership(membership: JSONObject, familyId: String): Boolean {
+  internal fun membershipBlockReason(membership: JSONObject, familyId: String): String? {
+    if (membership.optString("familyId") != familyId) return "Saved membership belongs to a different family"
     val role = membership.optString("role")
-    return membership.optString("familyId") == familyId &&
-      role in setOf("owner", "member") &&
-      !membership.has("pendingVerifiedRemoval")
+    if (role !in setOf("owner", "member")) return "Saved membership role is invalid ($role)"
+    if (membership.has("pendingVerifiedRemoval")) return "Verified family removal is pending"
+    return null
   }
+
+  internal fun hasActiveMembership(membership: JSONObject, familyId: String) =
+    membershipBlockReason(membership, familyId) == null
 
   private fun request(baseUrl: String, path: String, method: String, body: String, familyId: String, action: String): JSONObject {
     val identity = FamilyIdentity.identity()
@@ -37,13 +41,15 @@ object FamilyLocationSync {
     val digest = sha256Hex(body.toByteArray(Charsets.UTF_8))
     val signedMessage = org.json.JSONArray()
       .put(action).put(familyId).put(nonce).put(method).put(path).put(digest).toString()
+    val nonceSha256 = sha256Hex(nonce.toByteArray(Charsets.UTF_8))
+    val deviceId = identity["deviceId"] as String
     Log.i(
       "FamilyLocationSync",
-      "Auth input action=$action method=$method inputSha256=${sha256Hex(signedMessage.toByteArray(Charsets.UTF_8))}",
+      "Auth input action=$action method=$method deviceId=$deviceId nonceSha256=$nonceSha256 inputSha256=${sha256Hex(signedMessage.toByteArray(Charsets.UTF_8))}",
     )
     val signature = FamilyIdentity.sign(signedMessage)
     val headers = mapOf(
-      "x-device-id" to (identity["deviceId"] as String),
+      "x-device-id" to deviceId,
       "x-auth-nonce" to nonce,
       "x-auth-signature" to signature,
     )
@@ -94,8 +100,9 @@ object FamilyLocationSync {
       ?: throw IllegalStateException("Local family membership is missing")
     val localMembership = JSONObject(localMembershipText)
     val role = localMembership.optString("role")
-    if (!hasActiveMembership(localMembership, familyId)) {
-      FamilyLocationStore.setSyncStatus(context, "WAITING", "Active family membership is required for background key sync")
+    val membershipBlockReason = membershipBlockReason(localMembership, familyId)
+    if (membershipBlockReason != null) {
+      FamilyLocationStore.setSyncStatus(context, "WAITING", "Background key sync blocked: $membershipBlockReason")
       return false
     }
 

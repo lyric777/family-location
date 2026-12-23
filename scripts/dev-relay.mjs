@@ -59,7 +59,9 @@ const authenticate = (req, family, action, bodyText) => {
     if (!valid) {
       const safePath = req.url.replace(/\/v1\/families\/[^/]+/, '/v1/families/:familyId');
       const inputSha256 = createHash('sha256').update(signedMessage).digest('hex');
-      console.warn('[Relay] Signature mismatch', req.method, safePath, `action=${action}`, `inputSha256=${inputSha256}`);
+      const nonceSha256 = createHash('sha256').update(nonce).digest('hex');
+      console.warn('[Relay] Signature mismatch', req.method, safePath, `action=${action}`,
+        `deviceId=${deviceId}`, `nonceSha256=${nonceSha256}`, `inputSha256=${inputSha256}`);
     }
     return valid ? null : 'invalid_signature';
   } catch { return 'invalid_signature'; }
@@ -131,7 +133,8 @@ http.createServer(async (req, res) => {
     const authenticationFailure = authenticate(req, family, action, bodyText);
     if (authenticationFailure) {
       const safePath = req.url.replace(/\/v1\/families\/[^/]+/, '/v1/families/:familyId');
-      console.warn('[Relay] Authentication failed', req.method, safePath, authenticationFailure);
+      console.warn('[Relay] Authentication failed', req.method, safePath,
+        `deviceId=${req.headers['x-device-id'] || 'missing'}`, authenticationFailure);
       return json(res, 403, { error: 'Authentication failed' });
     }
     if (req.method === 'POST' && action === 'invite-create') {

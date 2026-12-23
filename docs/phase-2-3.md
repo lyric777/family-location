@@ -121,6 +121,11 @@ Updated: 2026-12-19. This document captures Phase 2.3 requirements and progress.
 - The Member device's `invalid_signature` report is a separate authentication failure and is not addressed by this role-guard fix.
 - Added instrumentation coverage for Owner/Member acceptance and wrong-family, invalid-role, and pending-removal rejection. Native and Relay logs now emit a SHA-256 fingerprint of the canonical signature input on signature mismatch so client and server inputs can be compared without logging the signature or request body.
 
+## 2026-12-23 split native membership diagnostics
+
+- Background sync now reports the specific local membership gate that blocked it (family mismatch, invalid role, or verified removal pending) rather than one generic active-membership error.
+- Device and Relay authentication logs include the device ID and a hash of the challenge nonce, allowing the same request to be paired across logs. The nonce, signature, request body, and coordinates are not logged.
+
 ## Confirmed product decisions
 
 - Android-first, React Native UI and native Android foreground location service; no GMS dependency for core location or cryptography.
