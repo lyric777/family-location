@@ -200,6 +200,30 @@ class FamilyCryptoInstrumentedTest {
     )
   }
 
+  @Test
+  fun authMessageMatchesRelayJsonAndLeavesPathSlashesUnescaped() {
+    val message = FamilyLocationSync.canonicalAuthMessage(
+      listOf(
+        "key-read",
+        "fam_7e222a4f-66b5-435f-801e-5a5dbe93a457",
+        "nonce-abc",
+        "GET",
+        "/v1/families/fam_7e222a4f-66b5-435f-801e-5a5dbe93a457/key-read",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      ),
+    )
+
+    assertEquals(
+      """["key-read","fam_7e222a4f-66b5-435f-801e-5a5dbe93a457","nonce-abc","GET","/v1/families/fam_7e222a4f-66b5-435f-801e-5a5dbe93a457/key-read","e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"]""",
+      message,
+    )
+    assertEquals(
+      "669f9d8b8e8b7243ecf0789f2efe332c0fec47341a90c91cc4a366ab64ec0d4e",
+      java.security.MessageDigest.getInstance("SHA-256").digest(message.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it.toInt() and 255) },
+    )
+  }
+
   private data class KeyPackage(val nonce: String, val ciphertext: String)
 
   private fun ownerPublicKey() =

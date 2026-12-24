@@ -54,7 +54,15 @@ const authenticate = (req, family, action, bodyText) => {
   if (challenge.expiresAt <= Date.now()) return 'challenge_expired';
   challenges.delete(nonce);
   try {
-    const signedMessage = JSON.stringify([action, family.familyId, nonce, req.method, req.url, requestDigest(bodyText)]);
+    const authFields = [
+      ['action', action],
+      ['family-id', family.familyId],
+      ['nonce', nonce],
+      ['method', req.method],
+      ['path', req.url],
+      ['body-digest', requestDigest(bodyText)],
+    ];
+    const signedMessage = JSON.stringify(authFields.map(([, value]) => value));
     const valid = verify('sha256', Buffer.from(signedMessage), createPublicKey({ key: Buffer.from(entry.publicKey, 'base64'), format: 'der', type: 'spki' }), Buffer.from(signature, 'base64'));
     if (!valid) {
       const safePath = req.url.replace(/\/v1\/families\/[^/]+/, '/v1/families/:familyId');
@@ -62,9 +70,22 @@ const authenticate = (req, family, action, bodyText) => {
       const nonceSha256 = createHash('sha256').update(nonce).digest('hex');
       const clientInputSha256 = req.headers['x-client-auth-input-sha256'];
       const clientNonceSha256 = req.headers['x-client-auth-nonce-sha256'];
+      const fieldComparisons = Object.fromEntries(authFields.map(([name, value]) => {
+        const clientHash = req.headers[`x-client-auth-${name}-sha256`];
+        const serverHash = createHash('sha256').update(value).digest('hex');
+        return [name, {
+          clientHash: typeof clientHash === 'string' ? clientHash : null,
+          serverHash,
+          matches: typeof clientHash === 'string' && clientHash === serverHash,
+        }];
+      }));
+      const mismatchedFields = Object.entries(fieldComparisons)
+        .filter(([, comparison]) => !comparison.matches)
+        .map(([name]) => name);
       console.warn('[Relay] Signature mismatch', req.method, safePath, `action=${action}`,
         `deviceId=${deviceId}`, `nonceSha256=${nonceSha256}`, `inputSha256=${inputSha256}`,
-        `clientNonceSha256=${clientNonceSha256 || 'missing'}`, `clientInputSha256=${clientInputSha256 || 'missing'}`);
+        `clientNonceSha256=${clientNonceSha256 || 'missing'}`, `clientInputSha256=${clientInputSha256 || 'missing'}`,
+        `fieldMismatch=${mismatchedFields.length ? mismatchedFields.join(',') : 'none-or-unreported'}`);
       return {
         reason: 'invalid_signature',
         diagnostics: {
@@ -72,6 +93,8 @@ const authenticate = (req, family, action, bodyText) => {
           serverNonceSha256: nonceSha256,
           clientInputSha256: typeof clientInputSha256 === 'string' ? clientInputSha256 : null,
           clientNonceSha256: typeof clientNonceSha256 === 'string' ? clientNonceSha256 : null,
+          fieldComparisons,
+          mismatchedFields,
         },
       };
     }

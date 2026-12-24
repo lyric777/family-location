@@ -32,14 +32,46 @@ object FamilyLocationSync {
   internal fun hasActiveMembership(membership: JSONObject, familyId: String) =
     membershipBlockReason(membership, familyId) == null
 
+  internal fun canonicalAuthMessage(fields: List<String>): String =
+    fields.joinToString(prefix = "[", postfix = "]") { value ->
+      buildString {
+        append('"')
+        value.forEach { char ->
+          when (char) {
+            '"' -> append("\\\"")
+            '\\' -> append("\\\\")
+            '\b' -> append("\\b")
+            '\u000c' -> append("\\f")
+            '\n' -> append("\\n")
+            '\r' -> append("\\r")
+            '\t' -> append("\\t")
+            else -> if (char < ' ') {
+              append("\\u")
+              append(char.code.toString(16).padStart(4, '0'))
+            } else {
+              append(char)
+            }
+          }
+        }
+        append('"')
+      }
+    }
+
   private fun request(baseUrl: String, path: String, method: String, body: String, familyId: String, action: String): JSONObject {
     val identity = FamilyIdentity.identity()
     val challenge = http(baseUrl, "/v1/auth/challenge", "POST",
       JSONObject().put("familyId", familyId).put("deviceId", identity["deviceId"] as String).put("action", action).toString(), null)
     val nonce = challenge.getString("nonce")
     val digest = sha256Hex(body.toByteArray(Charsets.UTF_8))
-    val signedMessage = org.json.JSONArray()
-      .put(action).put(familyId).put(nonce).put(method).put(path).put(digest).toString()
+    val authFields = listOf(
+      "action" to action,
+      "family-id" to familyId,
+      "nonce" to nonce,
+      "method" to method,
+      "path" to path,
+      "body-digest" to digest,
+    )
+    val signedMessage = canonicalAuthMessage(authFields.map { it.second })
     val nonceSha256 = sha256Hex(nonce.toByteArray(Charsets.UTF_8))
     val deviceId = identity["deviceId"] as String
     val inputSha256 = sha256Hex(signedMessage.toByteArray(Charsets.UTF_8))
@@ -50,7 +82,9 @@ object FamilyLocationSync {
       "x-auth-signature" to signature,
       "x-client-auth-input-sha256" to inputSha256,
       "x-client-auth-nonce-sha256" to nonceSha256,
-    )
+    ) + authFields.associate { (field, value) ->
+      "x-client-auth-$field-sha256" to sha256Hex(value.toByteArray(Charsets.UTF_8))
+    }
     return http(baseUrl, path, method, body, headers)
   }
 
@@ -80,7 +114,12 @@ object FamilyLocationSync {
           val clientNonce = diagnostic.optString("clientNonceSha256")
           val inputMatch = if (clientInput == "null" || clientInput.isBlank()) "unavailable" else if (clientInput == serverInput) "match" else "MISMATCH"
           val nonceMatch = if (clientNonce == "null" || clientNonce.isBlank()) "unavailable" else if (clientNonce == serverNonce) "match" else "MISMATCH"
-          " (auth input $inputMatch; nonce $nonceMatch)"
+          val fieldMismatches = diagnostic.optJSONArray("mismatchedFields")
+          val fieldText = if (fieldMismatches == null) "" else {
+            val names = (0 until fieldMismatches.length()).map { fieldMismatches.optString(it) }
+            if (names.isEmpty()) "; auth fields match" else "; differing fields: ${names.joinToString()}"
+          }
+          " (auth input $inputMatch; nonce $nonceMatch$fieldText)"
         }
         throw IllegalStateException("Relay $code ($method $path): $error$diagnosticText")
       }

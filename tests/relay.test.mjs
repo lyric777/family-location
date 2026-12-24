@@ -77,14 +77,25 @@ test('relay authentication, readiness, revocation and key epoch', async t => {
   });
   assert.equal(challenge.status, 200);
   const original = JSON.stringify({ epoch: 1, confirmation: randomBytes(32).toString('base64') });
-  const signed = JSON.stringify(['key-ready', familyId, challenge.data.nonce, 'POST', path('key-ready'),
-    createHash('sha256').update(original).digest('hex')]);
+  const signedFields = [
+    ['action', 'key-ready'],
+    ['family-id', familyId],
+    ['nonce', challenge.data.nonce],
+    ['method', 'POST'],
+    ['path', path('key-ready')],
+    ['body-digest', createHash('sha256').update(original).digest('hex')],
+  ];
+  const signed = JSON.stringify(signedFields.map(([, value]) => value));
   const headers = {
     'x-device-id': owner.deviceId,
     'x-auth-nonce': challenge.data.nonce,
     'x-auth-signature': sign('sha256', Buffer.from(signed), owner.privateKey).toString('base64'),
     'x-client-auth-input-sha256': createHash('sha256').update(signed).digest('hex'),
     'x-client-auth-nonce-sha256': createHash('sha256').update(challenge.data.nonce).digest('hex'),
+    ...Object.fromEntries(signedFields.map(([name, value]) => [
+      `x-client-auth-${name}-sha256`,
+      createHash('sha256').update(value).digest('hex'),
+    ])),
   };
   const tampered = { epoch: 1, confirmation: randomBytes(32).toString('base64') };
   const tamperedResponse = await request(base, path('key-ready'), 'POST', tampered, headers);
@@ -92,6 +103,8 @@ test('relay authentication, readiness, revocation and key epoch', async t => {
   assert.equal(tamperedResponse.data.diagnostics.clientInputSha256, headers['x-client-auth-input-sha256']);
   assert.notEqual(tamperedResponse.data.diagnostics.clientInputSha256, tamperedResponse.data.diagnostics.serverInputSha256);
   assert.equal(tamperedResponse.data.diagnostics.clientNonceSha256, tamperedResponse.data.diagnostics.serverNonceSha256);
+  assert.deepEqual(tamperedResponse.data.diagnostics.mismatchedFields, ['body-digest']);
+  assert.equal(tamperedResponse.data.diagnostics.fieldComparisons.path.matches, true);
   // The failed authentication consumes the challenge, preventing replay.
   assert.equal((await request(base, path('key-ready'), 'POST', JSON.parse(original), headers)).status, 403);
   assert.equal((await authorized(base, member, familyId, 'key-ready', path('key-ready'), 'POST',
