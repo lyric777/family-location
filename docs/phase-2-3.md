@@ -126,6 +126,11 @@ Updated: 2026-12-19. This document captures Phase 2.3 requirements and progress.
 - Background sync now reports the specific local membership gate that blocked it (family mismatch, invalid role, or verified removal pending) rather than one generic active-membership error.
 - Device and Relay authentication logs include the device ID and a hash of the challenge nonce, allowing the same request to be paired across logs. The nonce, signature, request body, and coordinates are not logged.
 
+## 2026-12-24 show signature comparison in app error
+
+- On a development Relay signature rejection, the Relay now returns its canonical-input and nonce hashes and the client-reported hashes. Native sync compares them and appends `auth input match/MISMATCH` and `nonce match/MISMATCH` directly to the visible sync error.
+- This removes the need to inspect Android Logcat to compare client/server request fingerprints. It is diagnostic metadata only and does not alter authentication acceptance.
+
 ## Confirmed product decisions
 
 - Android-first, React Native UI and native Android foreground location service; no GMS dependency for core location or cryptography.

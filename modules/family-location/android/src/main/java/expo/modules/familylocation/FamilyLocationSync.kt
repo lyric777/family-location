@@ -2,7 +2,6 @@ package expo.modules.familylocation
 
 import android.content.Context
 import android.util.Base64
-import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -43,15 +42,14 @@ object FamilyLocationSync {
       .put(action).put(familyId).put(nonce).put(method).put(path).put(digest).toString()
     val nonceSha256 = sha256Hex(nonce.toByteArray(Charsets.UTF_8))
     val deviceId = identity["deviceId"] as String
-    Log.i(
-      "FamilyLocationSync",
-      "Auth input action=$action method=$method deviceId=$deviceId nonceSha256=$nonceSha256 inputSha256=${sha256Hex(signedMessage.toByteArray(Charsets.UTF_8))}",
-    )
+    val inputSha256 = sha256Hex(signedMessage.toByteArray(Charsets.UTF_8))
     val signature = FamilyIdentity.sign(signedMessage)
     val headers = mapOf(
       "x-device-id" to deviceId,
       "x-auth-nonce" to nonce,
       "x-auth-signature" to signature,
+      "x-client-auth-input-sha256" to inputSha256,
+      "x-client-auth-nonce-sha256" to nonceSha256,
     )
     return http(baseUrl, path, method, body, headers)
   }
@@ -72,8 +70,19 @@ object FamilyLocationSync {
       val stream = if (code in 200..299) connection.inputStream else connection.errorStream
       val text = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
       if (code !in 200..299) {
-        val error = try { JSONObject(text).optString("error") } catch (_: Exception) { "request failed" }
-        throw IllegalStateException("Relay $code ($method $path): $error")
+        val response = try { JSONObject(text) } catch (_: Exception) { JSONObject() }
+        val error = response.optString("error", "request failed")
+        val diagnostic = response.optJSONObject("diagnostics")
+        val diagnosticText = if (diagnostic == null) "" else {
+          val serverInput = diagnostic.optString("serverInputSha256")
+          val serverNonce = diagnostic.optString("serverNonceSha256")
+          val clientInput = diagnostic.optString("clientInputSha256")
+          val clientNonce = diagnostic.optString("clientNonceSha256")
+          val inputMatch = if (clientInput == "null" || clientInput.isBlank()) "unavailable" else if (clientInput == serverInput) "match" else "MISMATCH"
+          val nonceMatch = if (clientNonce == "null" || clientNonce.isBlank()) "unavailable" else if (clientNonce == serverNonce) "match" else "MISMATCH"
+          " (auth input $inputMatch; nonce $nonceMatch)"
+        }
+        throw IllegalStateException("Relay $code ($method $path): $error$diagnosticText")
       }
       return JSONObject(text)
     } finally {

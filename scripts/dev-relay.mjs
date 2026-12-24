@@ -60,10 +60,22 @@ const authenticate = (req, family, action, bodyText) => {
       const safePath = req.url.replace(/\/v1\/families\/[^/]+/, '/v1/families/:familyId');
       const inputSha256 = createHash('sha256').update(signedMessage).digest('hex');
       const nonceSha256 = createHash('sha256').update(nonce).digest('hex');
+      const clientInputSha256 = req.headers['x-client-auth-input-sha256'];
+      const clientNonceSha256 = req.headers['x-client-auth-nonce-sha256'];
       console.warn('[Relay] Signature mismatch', req.method, safePath, `action=${action}`,
-        `deviceId=${deviceId}`, `nonceSha256=${nonceSha256}`, `inputSha256=${inputSha256}`);
+        `deviceId=${deviceId}`, `nonceSha256=${nonceSha256}`, `inputSha256=${inputSha256}`,
+        `clientNonceSha256=${clientNonceSha256 || 'missing'}`, `clientInputSha256=${clientInputSha256 || 'missing'}`);
+      return {
+        reason: 'invalid_signature',
+        diagnostics: {
+          serverInputSha256: inputSha256,
+          serverNonceSha256: nonceSha256,
+          clientInputSha256: typeof clientInputSha256 === 'string' ? clientInputSha256 : null,
+          clientNonceSha256: typeof clientNonceSha256 === 'string' ? clientNonceSha256 : null,
+        },
+      };
     }
-    return valid ? null : 'invalid_signature';
+    return null;
   } catch { return 'invalid_signature'; }
 };
 
@@ -134,8 +146,12 @@ http.createServer(async (req, res) => {
     if (authenticationFailure) {
       const safePath = req.url.replace(/\/v1\/families\/[^/]+/, '/v1/families/:familyId');
       console.warn('[Relay] Authentication failed', req.method, safePath,
-        `deviceId=${req.headers['x-device-id'] || 'missing'}`, authenticationFailure);
-      return json(res, 403, { error: 'Authentication failed' });
+        `deviceId=${req.headers['x-device-id'] || 'missing'}`,
+        typeof authenticationFailure === 'string' ? authenticationFailure : authenticationFailure.reason);
+      return json(res, 403, {
+        error: 'Authentication failed',
+        ...(typeof authenticationFailure === 'string' ? {} : { diagnostics: authenticationFailure.diagnostics }),
+      });
     }
     if (req.method === 'POST' && action === 'invite-create') {
       if (req.headers['x-device-id'] !== family.ownerDeviceId) {

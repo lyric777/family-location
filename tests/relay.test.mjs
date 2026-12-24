@@ -83,9 +83,15 @@ test('relay authentication, readiness, revocation and key epoch', async t => {
     'x-device-id': owner.deviceId,
     'x-auth-nonce': challenge.data.nonce,
     'x-auth-signature': sign('sha256', Buffer.from(signed), owner.privateKey).toString('base64'),
+    'x-client-auth-input-sha256': createHash('sha256').update(signed).digest('hex'),
+    'x-client-auth-nonce-sha256': createHash('sha256').update(challenge.data.nonce).digest('hex'),
   };
   const tampered = { epoch: 1, confirmation: randomBytes(32).toString('base64') };
-  assert.equal((await request(base, path('key-ready'), 'POST', tampered, headers)).status, 403);
+  const tamperedResponse = await request(base, path('key-ready'), 'POST', tampered, headers);
+  assert.equal(tamperedResponse.status, 403);
+  assert.equal(tamperedResponse.data.diagnostics.clientInputSha256, headers['x-client-auth-input-sha256']);
+  assert.notEqual(tamperedResponse.data.diagnostics.clientInputSha256, tamperedResponse.data.diagnostics.serverInputSha256);
+  assert.equal(tamperedResponse.data.diagnostics.clientNonceSha256, tamperedResponse.data.diagnostics.serverNonceSha256);
   // The failed authentication consumes the challenge, preventing replay.
   assert.equal((await request(base, path('key-ready'), 'POST', JSON.parse(original), headers)).status, 403);
   assert.equal((await authorized(base, member, familyId, 'key-ready', path('key-ready'), 'POST',
