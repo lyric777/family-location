@@ -140,6 +140,8 @@ Updated: 2026-12-19. This document captures Phase 2.3 requirements and progress.
 - Android's platform `org.json.JSONStringer` escapes `/` as `\/`; Node's `JSON.stringify` does not. The first serializer change removed that difference, but Kotlin's `joinToString()` default separator is `", "` and inserted spaces after commas, which also differs from Node's compact JSON. The Android instrumentation test compiled but was not executed, so this assertion failure was not caught before device testing.
 - Native auth now uses an explicit compact JSON encoder that preserves `/` and uses `","` between fields, matching Relay `JSON.stringify`. The regression vector pins the exact key-read message and its expected digest.
 - Native requests retain per-field diagnostic hashes; the Relay reports field mismatches without exposing field values, signatures, or request bodies.
+- After auth succeeds, native sync verifies each registered exchange-key binding locally. That binding also used Android `JSONArray.toString()`, while the foreground client signs it with JavaScript `JSON.stringify`; `/` in a Base64 exchange public key made the native verifier reject it as `Invalid member exchange-key binding`. This is a client-side rejection after the Relay key-read has succeeded, so no Relay failure log is expected.
+- Native exchange-key binding verification now uses the same compact encoder as auth. Added a regression test with a slash-containing Base64 key.
 
 ## Confirmed product decisions
 

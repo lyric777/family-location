@@ -140,8 +140,8 @@ object FamilyLocationSync {
       .joinToString("") { "%02x".format(it.toInt() and 255) }
   }
 
-  private fun exchangeBindingMessage(familyId: String, deviceId: String, exchangePublicKey: String) =
-    org.json.JSONArray().put("exchange-key-v1").put(familyId).put(deviceId).put(exchangePublicKey).toString()
+  internal fun exchangeBindingMessage(familyId: String, deviceId: String, exchangePublicKey: String) =
+    canonicalAuthMessage(listOf("exchange-key-v1", familyId, deviceId, exchangePublicKey))
 
   private fun updateMemberKeyIfAvailable(context: Context, relayUrl: String, familyId: String): Boolean {
     val localMembershipText = FamilyIdentity.getMembership(context)

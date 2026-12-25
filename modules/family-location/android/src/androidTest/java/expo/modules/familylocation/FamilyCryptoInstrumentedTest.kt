@@ -224,6 +224,14 @@ class FamilyCryptoInstrumentedTest {
     )
   }
 
+  @Test
+  fun exchangeBindingMessageMatchesRelayJsonForBase64KeysWithSlashes() {
+    assertEquals(
+      """["exchange-key-v1","fam_test","dev_test","MIIB/example/key=="]""",
+      FamilyLocationSync.exchangeBindingMessage("fam_test", "dev_test", "MIIB/example/key=="),
+    )
+  }
+
   private data class KeyPackage(val nonce: String, val ciphertext: String)
 
   private fun ownerPublicKey() =
