@@ -33,7 +33,7 @@ object FamilyLocationSync {
     membershipBlockReason(membership, familyId) == null
 
   internal fun canonicalAuthMessage(fields: List<String>): String =
-    fields.joinToString(prefix = "[", postfix = "]") { value ->
+    fields.joinToString(separator = ",", prefix = "[", postfix = "]") { value ->
       buildString {
         append('"')
         value.forEach { char ->
