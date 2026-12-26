@@ -143,6 +143,12 @@ Updated: 2026-12-19. This document captures Phase 2.3 requirements and progress.
 - After auth succeeds, native sync verifies each registered exchange-key binding locally. That binding also used Android `JSONArray.toString()`, while the foreground client signs it with JavaScript `JSON.stringify`; `/` in a Base64 exchange public key made the native verifier reject it as `Invalid member exchange-key binding`. This is a client-side rejection after the Relay key-read has succeeded, so no Relay failure log is expected.
 - Native exchange-key binding verification now uses the same compact encoder as auth. Added a regression test with a slash-containing Base64 key.
 
+## 2026-12-26 distinguish upload from peer receipt
+
+- Device screenshot showed `SYNCED` while the peer list was empty. Code review found `publishLatest()` could skip upload when this device had no fresh location fix, but `synchronize()` ignored its `false` result and then overwrote the status with `SYNCED` after a successful snapshot read.
+- Sync now retains a clear local upload warning and separately reports when the Relay snapshot contains no fresh peer location or contains entries that failed validation/decryption. This distinguishes a successful snapshot request from successful two-way location exchange.
+- A `SYNCED` result with no peer still points to the other device not having published a fresh accepted location (or its entry being rejected); both devices' status details can now identify which side is missing the upload/receipt.
+
 ## Confirmed product decisions
 
 - Android-first, React Native UI and native Android foreground location service; no GMS dependency for core location or cryptography.

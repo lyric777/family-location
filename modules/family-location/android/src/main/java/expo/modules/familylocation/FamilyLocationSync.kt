@@ -18,6 +18,8 @@ object FamilyLocationSync {
     val mode: String,
   )
 
+  private data class SnapshotReadResult(val peerCount: Int, val rejectedCount: Int)
+
   private fun sha256Hex(value: ByteArray): String =
     MessageDigest.getInstance("SHA-256").digest(value).joinToString("") { "%02x".format(it.toInt() and 255) }
 
@@ -324,28 +326,28 @@ object FamilyLocationSync {
     return true
   }
 
-  private fun publishLatest(context: Context): Boolean {
-    val relayUrl = FamilyLocationStore.getRelayUrl(context) ?: return false
-    val familyId = FamilyLocationStore.getSyncFamilyId(context) ?: return false
+  private fun publishLatest(context: Context): String? {
+    val relayUrl = FamilyLocationStore.getRelayUrl(context)
+      ?: return "Location upload skipped: Relay URL is not configured"
+    val familyId = FamilyLocationStore.getSyncFamilyId(context)
+      ?: return "Location upload skipped: family is not configured"
     val snapshot = FamilyLocationStore.snapshot(context)
-    val latitude = snapshot["latitude"] as? Double ?: return false
-    val longitude = snapshot["longitude"] as? Double ?: return false
-    val accuracy = snapshot["accuracyMeters"] as? Double ?: return false
-    val timestamp = (snapshot["timestampMs"] as? Double)?.toLong() ?: return false
+    val latitude = snapshot["latitude"] as? Double
+      ?: return "Location upload skipped: waiting for the first location fix"
+    val longitude = snapshot["longitude"] as? Double
+      ?: return "Location upload skipped: waiting for the first location fix"
+    val accuracy = snapshot["accuracyMeters"] as? Double
+      ?: return "Location upload skipped: waiting for the first location fix"
+    val timestamp = (snapshot["timestampMs"] as? Double)?.toLong()
+      ?: return "Location upload skipped: waiting for the first location fix"
     val now = System.currentTimeMillis()
     val validFix = latitude.isFinite() && latitude in -90.0..90.0 &&
       longitude.isFinite() && longitude in -180.0..180.0 &&
       accuracy.isFinite() && accuracy >= 0.0 &&
       timestamp in 1..9_007_199_254_740_991L &&
       timestamp >= now - 5 * 60_000L && timestamp <= now + 60_000L
-    if (!validFix) {
-      FamilyLocationStore.setSyncStatus(context, "WAITING", "No fresh location fix")
-      return false
-    }
-    if (!FamilyCrypto.hasKey(context, familyId)) {
-      FamilyLocationStore.setSyncStatus(context, "WAITING", "Family key not ready")
-      return false
-    }
+    if (!validFix) return "Location upload skipped: this device has no fresh location fix"
+    if (!FamilyCrypto.hasKey(context, familyId)) return "Location upload skipped: family key is not ready"
 
     val identity = FamilyIdentity.identity()
     val sentAt = now
@@ -367,11 +369,10 @@ object FamilyLocationSync {
     val body = JSONObject().put("envelope", envelope).toString()
     val path = "/v1/families/$familyId/locations"
     request(relayUrl, path, "POST", body, familyId, "publish")
-    FamilyLocationStore.setSyncStatus(context, "PUBLISHED", null)
-    return true
+    return null
   }
 
-  private fun readLatest(context: Context, relayUrl: String, familyId: String): Int {
+  private fun readLatest(context: Context, relayUrl: String, familyId: String): SnapshotReadResult {
     val response = request(
       relayUrl,
       "/v1/families/$familyId/snapshot",
@@ -459,7 +460,7 @@ object FamilyLocationSync {
       )
     }
     FamilyLocationStore.setPeerLocations(locations.toString())
-    return rejected
+    return SnapshotReadResult(peers.size, rejected)
   }
 
   fun synchronize(context: Context) {
@@ -473,20 +474,28 @@ object FamilyLocationSync {
       return
     }
 
-    var publishError: String? = null
+    var publishWarning: String? = null
     try {
-      publishLatest(context)
+      publishWarning = publishLatest(context)
     } catch (error: Exception) {
-      publishError = error.message ?: error.javaClass.simpleName
+      publishWarning = "Location upload failed: ${error.message ?: error.javaClass.simpleName}"
     }
 
     try {
-      val rejected = readLatest(context, relayUrl, familyId)
-      val status = if (rejected == 0) "SYNCED" else "SYNCED_WITH_SKIPS"
-      FamilyLocationStore.setSyncStatus(context, status, publishError)
+      val result = readLatest(context, relayUrl, familyId)
+      val status = if (result.rejectedCount == 0) "SYNCED" else "SYNCED_WITH_SKIPS"
+      val warnings = buildList {
+        publishWarning?.let(::add)
+        if (result.peerCount == 0 && result.rejectedCount == 0) {
+          add("Relay has no fresh peer location; check that the other device is sharing a fresh location")
+        } else if (result.rejectedCount > 0) {
+          add("Relay returned ${result.rejectedCount} peer location entr${if (result.rejectedCount == 1) "y" else "ies"} that could not be verified or decrypted")
+        }
+      }
+      FamilyLocationStore.setSyncStatus(context, status, warnings.takeIf { it.isNotEmpty() }?.joinToString("; "))
     } catch (error: Exception) {
       val readError = error.message ?: error.javaClass.simpleName
-      val message = if (publishError == null) readError else "$publishError; snapshot: $readError"
+      val message = if (publishWarning == null) readError else "$publishWarning; snapshot: $readError"
       throw IllegalStateException(message, error)
     }
   }
