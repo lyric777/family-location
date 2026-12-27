@@ -149,6 +149,12 @@ Updated: 2026-12-19. This document captures Phase 2.3 requirements and progress.
 - Sync now retains a clear local upload warning and separately reports when the Relay snapshot contains no fresh peer location or contains entries that failed validation/decryption. This distinguishes a successful snapshot request from successful two-way location exchange.
 - A `SYNCED` result with no peer still points to the other device not having published a fresh accepted location (or its entry being rejected); both devices' status details can now identify which side is missing the upload/receipt.
 
+## 2026-12-27 peer location freshness mismatch
+
+- Device reports showed a peer entry was present but periodically rejected after sharing had run for a while.
+- Sender validation allows a location fix up to five minutes old, while the receiver additionally required the encrypted fix timestamp to be within 60 seconds of the envelope send time. Android's IDLE location request interval is five minutes, so valid cached fixes could pass upload/Relay checks but fail peer decryption validation.
+- Receiver now enforces the same timestamp window as the sender (no more than five minutes older or 60 seconds newer than envelope send time), while retaining the independent receiver-clock freshness checks. Added instrumentation coverage for the age-window boundaries.
+
 ## Confirmed product decisions
 
 - Android-first, React Native UI and native Android foreground location service; no GMS dependency for core location or cryptography.

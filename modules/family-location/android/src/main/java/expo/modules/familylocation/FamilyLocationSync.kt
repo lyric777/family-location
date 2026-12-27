@@ -34,6 +34,10 @@ object FamilyLocationSync {
   internal fun hasActiveMembership(membership: JSONObject, familyId: String) =
     membershipBlockReason(membership, familyId) == null
 
+  internal fun isLocationTimestampWithinEnvelopeWindow(sentAtMs: Long, locationTimestampMs: Long): Boolean =
+    locationTimestampMs >= sentAtMs - 5 * 60_000L &&
+      locationTimestampMs <= sentAtMs + 60_000L
+
   internal fun canonicalAuthMessage(fields: List<String>): String =
     fields.joinToString(separator = ",", prefix = "[", postfix = "]") { value ->
       buildString {
@@ -435,7 +439,7 @@ object FamilyLocationSync {
           timestampMs.isFinite() && timestampMs > 0.0 && timestampMs % 1.0 == 0.0 &&
           timestampMs <= 9_007_199_254_740_991.0 &&
           mode in setOf("idle", "moving", "live") &&
-          kotlin.math.abs(sentAtMs - timestampMs.toLong()) <= 60_000L &&
+          isLocationTimestampWithinEnvelopeWindow(sentAtMs, timestampMs.toLong()) &&
           timestampMs <= now + 60_000L && now - timestampMs <= 5 * 60_000L
         if (!validPayload) {
           rejected++

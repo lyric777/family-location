@@ -232,6 +232,16 @@ class FamilyCryptoInstrumentedTest {
     )
   }
 
+  @Test
+  fun acceptsLocationFixesUpToFiveMinutesOlderThanEnvelopeSendTime() {
+    val sentAtMs = 1_000_000L
+
+    assertTrue(FamilyLocationSync.isLocationTimestampWithinEnvelopeWindow(sentAtMs, sentAtMs - 4 * 60_000L))
+    assertTrue(FamilyLocationSync.isLocationTimestampWithinEnvelopeWindow(sentAtMs, sentAtMs + 60_000L))
+    assertFalse(FamilyLocationSync.isLocationTimestampWithinEnvelopeWindow(sentAtMs, sentAtMs - 5 * 60_000L - 1))
+    assertFalse(FamilyLocationSync.isLocationTimestampWithinEnvelopeWindow(sentAtMs, sentAtMs + 60_001L))
+  }
+
   private data class KeyPackage(val nonce: String, val ciphertext: String)
 
   private fun ownerPublicKey() =
