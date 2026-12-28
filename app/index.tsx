@@ -47,6 +47,7 @@ const EMPTY_SNAPSHOT: NativeLocationSnapshot = {
   locationSyncStatus: 'NOT_STARTED',
   locationSyncLastAtMs: null,
   locationSyncLastError: null,
+  locationSyncInfo: null,
   locationSyncNextAtMs: null,
   peerLocations: [],
 };
@@ -450,8 +451,11 @@ export default function HomeScreen() {
               {snapshot.locationSyncLastError
                 ? <Text style={styles.error}>Native sync: {snapshot.locationSyncLastError}</Text>
                 : null}
+              {snapshot.locationSyncInfo
+                ? <Text style={styles.hint}>{snapshot.locationSyncInfo}</Text>
+                : null}
               {family.familyId && peerLocations.familyId === family.familyId && peerLocations.locations.length === 0
-                ? <Text style={styles.hint}>No fresh family locations yet.</Text>
+                ? <Text style={styles.hint}>No fresh family locations are available right now. Each member can choose whether to share.</Text>
                 : null}
               {(peerLocations.familyId === family.familyId ? peerLocations.locations : []).map(item => (
                 <Text key={item.deviceId} selectable style={styles.hint}>

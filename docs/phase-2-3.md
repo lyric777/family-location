@@ -146,8 +146,8 @@ Updated: 2026-12-19. This document captures Phase 2.3 requirements and progress.
 ## 2026-12-26 distinguish upload from peer receipt
 
 - Device screenshot showed `SYNCED` while the peer list was empty. Code review found `publishLatest()` could skip upload when this device had no fresh location fix, but `synchronize()` ignored its `false` result and then overwrote the status with `SYNCED` after a successful snapshot read.
-- Sync now retains a clear local upload warning and separately reports when the Relay snapshot contains no fresh peer location or contains entries that failed validation/decryption. This distinguishes a successful snapshot request from successful two-way location exchange.
-- A `SYNCED` result with no peer still points to the other device not having published a fresh accepted location (or its entry being rejected); both devices' status details can now identify which side is missing the upload/receipt.
+- Sync reports normal local fix acquisition and an empty peer snapshot as informational status, not an error. Actual upload failures and rejected peer entries remain errors.
+- An empty peer snapshot is an expected state when other members have not enabled sharing or have not yet obtained a fresh location; `SYNCED` means the Relay snapshot request completed, not that every member is publishing.
 
 ## 2026-12-27 peer location freshness mismatch
 

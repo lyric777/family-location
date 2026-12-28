@@ -31,6 +31,7 @@ object FamilyLocationStore {
   private const val KEY_SYNC_STATUS = "sync_status"
   private const val KEY_SYNC_LAST_AT = "sync_last_at"
   private const val KEY_SYNC_LAST_ERROR = "sync_last_error"
+  private const val KEY_SYNC_INFO = "sync_info"
   private const val KEY_SYNC_NEXT_AT = "sync_next_at"
   @Volatile private var currentPeerLocationsJson: String? = null
 
@@ -47,6 +48,7 @@ object FamilyLocationStore {
       .putString(KEY_ACTIVITY_STATE, "STOPPED")
       .putString(KEY_SYNC_STATUS, "STOPPED")
       .remove(KEY_SYNC_LAST_ERROR)
+      .remove(KEY_SYNC_INFO)
       .remove(KEY_SYNC_NEXT_AT)
       .remove(KEY_RELAY_URL)
       .remove(KEY_FAMILY_ID)
@@ -72,13 +74,15 @@ object FamilyLocationStore {
       editor.remove(KEY_RELAY_URL).remove(KEY_FAMILY_ID)
         .putString(KEY_SYNC_STATUS, "NOT_STARTED")
         .remove(KEY_SYNC_LAST_ERROR)
+        .remove(KEY_SYNC_INFO)
         .remove(KEY_SYNC_LAST_AT)
         .remove(KEY_SYNC_NEXT_AT)
     } else {
       if (preferences.getString(KEY_FAMILY_ID, null) != familyId) {
         currentPeerLocationsJson = null
         editor.putString(KEY_SYNC_STATUS, "NOT_STARTED")
-          .remove(KEY_SYNC_LAST_ERROR).remove(KEY_SYNC_LAST_AT).remove(KEY_SYNC_NEXT_AT)
+          .remove(KEY_SYNC_LAST_ERROR).remove(KEY_SYNC_INFO)
+          .remove(KEY_SYNC_LAST_AT).remove(KEY_SYNC_NEXT_AT)
       }
       editor.putString(KEY_RELAY_URL, relayUrl.trimEnd('/')).putString(KEY_FAMILY_ID, familyId)
     }
@@ -87,11 +91,12 @@ object FamilyLocationStore {
 
   fun getRelayUrl(context: Context): String? = prefs(context).getString(KEY_RELAY_URL, null)
   fun getSyncFamilyId(context: Context): String? = prefs(context).getString(KEY_FAMILY_ID, null)
-  fun setSyncStatus(context: Context, status: String, error: String? = null) {
+  fun setSyncStatus(context: Context, status: String, error: String? = null, info: String? = null) {
     val editor = prefs(context).edit()
       .putString(KEY_SYNC_STATUS, status)
       .putLong(KEY_SYNC_LAST_AT, System.currentTimeMillis())
     if (error == null) editor.remove(KEY_SYNC_LAST_ERROR) else editor.putString(KEY_SYNC_LAST_ERROR, error)
+    if (info == null) editor.remove(KEY_SYNC_INFO) else editor.putString(KEY_SYNC_INFO, info)
     editor.commit()
   }
 
@@ -159,6 +164,7 @@ object FamilyLocationStore {
       "locationSyncStatus" to (p.getString(KEY_SYNC_STATUS, "NOT_STARTED") ?: "NOT_STARTED"),
       "locationSyncLastAtMs" to p.getLong(KEY_SYNC_LAST_AT, 0L).takeIf { it > 0L }?.toDouble(),
       "locationSyncLastError" to p.getString(KEY_SYNC_LAST_ERROR, null),
+      "locationSyncInfo" to p.getString(KEY_SYNC_INFO, null),
       "locationSyncNextAtMs" to p.getLong(KEY_SYNC_NEXT_AT, 0L).takeIf { it > 0L }?.toDouble(),
       "peerLocations" to peerLocations(currentPeerLocationsJson)
     )

@@ -478,28 +478,38 @@ object FamilyLocationSync {
       return
     }
 
-    var publishWarning: String? = null
+    var publishInfo: String? = null
+    var publishError: String? = null
     try {
-      publishWarning = publishLatest(context)
+      publishInfo = publishLatest(context)
     } catch (error: Exception) {
-      publishWarning = "Location upload failed: ${error.message ?: error.javaClass.simpleName}"
+      publishError = "Location upload failed: ${error.message ?: error.javaClass.simpleName}"
     }
 
     try {
       val result = readLatest(context, relayUrl, familyId)
       val status = if (result.rejectedCount == 0) "SYNCED" else "SYNCED_WITH_SKIPS"
-      val warnings = buildList {
-        publishWarning?.let(::add)
-        if (result.peerCount == 0 && result.rejectedCount == 0) {
-          add("Relay has no fresh peer location; check that the other device is sharing a fresh location")
-        } else if (result.rejectedCount > 0) {
+      val errors = buildList {
+        publishError?.let(::add)
+        if (result.rejectedCount > 0) {
           add("Relay returned ${result.rejectedCount} peer location entr${if (result.rejectedCount == 1) "y" else "ies"} that could not be verified or decrypted")
         }
       }
-      FamilyLocationStore.setSyncStatus(context, status, warnings.takeIf { it.isNotEmpty() }?.joinToString("; "))
+      val info = buildList {
+        publishInfo?.let(::add)
+        if (result.peerCount == 0 && result.rejectedCount == 0) {
+          add("No fresh locations from other family members yet. Sharing is optional for each member.")
+        }
+      }
+      FamilyLocationStore.setSyncStatus(
+        context,
+        status,
+        errors.takeIf { it.isNotEmpty() }?.joinToString("; "),
+        info.takeIf { it.isNotEmpty() }?.joinToString(" "),
+      )
     } catch (error: Exception) {
       val readError = error.message ?: error.javaClass.simpleName
-      val message = if (publishWarning == null) readError else "$publishWarning; snapshot: $readError"
+      val message = if (publishError == null) readError else "$publishError; snapshot: $readError"
       throw IllegalStateException(message, error)
     }
   }
