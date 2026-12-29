@@ -63,6 +63,7 @@ export default function HomeScreen() {
   const [pairingError, setPairingError] = useState('');
   const [identityReady, setIdentityReady] = useState(false);
   const [keyStatus, setKeyStatus] = useState('Not checked');
+  const [receiveError, setReceiveError] = useState<string | null>(null);
   const [peerLocations, setPeerLocations] = useState<{
     familyId: string | null;
     locations: { deviceId: string; latitude: number; longitude: number; timestampMs: number }[];
@@ -72,6 +73,7 @@ export default function HomeScreen() {
   const relay = getConfiguredRelay();
   const familyRef = useRef(family);
   const syncInFlight = useRef(false);
+  const receiveInFlight = useRef(false);
   const revokedFamilyRef = useRef<string | null>(null);
   familyRef.current = family;
 
@@ -219,30 +221,52 @@ export default function HomeScreen() {
     if (Platform.OS === 'android') {
       const current = FamilyLocation.getSnapshot();
       setSnapshot(current);
-      if (current.locationSyncStatus === 'SYNCED' || current.locationSyncStatus === 'SYNCED_WITH_SKIPS') {
-        const now = Date.now();
-        setPeerLocations({
-          familyId: familyRef.current.familyId,
-          locations: (current.peerLocations ?? [])
-            .filter((item) => item.deviceId !== familyRef.current.device.deviceId &&
-              Number.isSafeInteger(item.timestampMs) && item.timestampMs > 0 &&
-              item.timestampMs <= now + MAX_PEER_LOCATION_FUTURE_MS &&
-              now - item.timestampMs <= MAX_PEER_LOCATION_AGE_MS)
-            .map((item) => ({
-              deviceId: item.deviceId,
-              latitude: item.latitude,
-              longitude: item.longitude,
-              timestampMs: item.timestampMs,
-            })),
-        });
-      } else {
-        setPeerLocations({ familyId: familyRef.current.familyId, locations: [] });
-      }
+      const now = Date.now();
+      setPeerLocations({
+        familyId: familyRef.current.familyId,
+        locations: (current.peerLocations ?? [])
+          .filter((item) => item.deviceId !== familyRef.current.device.deviceId &&
+            Number.isSafeInteger(item.timestampMs) && item.timestampMs > 0 &&
+            item.timestampMs <= now + MAX_PEER_LOCATION_FUTURE_MS &&
+            now - item.timestampMs <= MAX_PEER_LOCATION_AGE_MS)
+          .map((item) => ({
+            deviceId: item.deviceId,
+            latitude: item.latitude,
+            longitude: item.longitude,
+            timestampMs: item.timestampMs,
+          })),
+      });
     }
   }, []);
 
   useEffect(() => {
     let mounted = true;
+    const pollReceivedLocations = async () => {
+      const current = familyRef.current;
+      if (!mounted || Platform.OS !== 'android' || AppState.currentState !== 'active' ||
+          !relay || !current.familyId || receiveInFlight.current) return;
+      const nativeSnapshot = FamilyLocation.getSnapshot();
+      if (nativeSnapshot.sharingEnabled && nativeSnapshot.running) {
+        setReceiveError(null);
+        return;
+      }
+
+      receiveInFlight.current = true;
+      try {
+        const result = await FamilyLocation.receiveFamilyLocations();
+        if (!mounted || familyRef.current.familyId !== current.familyId) return;
+        setReceiveError(result.rejectedCount > 0
+          ? `Relay returned ${result.rejectedCount} family location entr${result.rejectedCount === 1 ? 'y' : 'ies'} that could not be verified or decrypted`
+          : null);
+        refresh();
+      } catch (error) {
+        if (mounted && familyRef.current.familyId === current.familyId) {
+          setReceiveError(error instanceof Error ? error.message : String(error));
+        }
+      } finally {
+        receiveInFlight.current = false;
+      }
+    };
     const initialize = async () => {
       if (Platform.OS === 'android') {
         const shouldResume = await FamilyLocation.consumeResumeSharingIntent();
@@ -259,8 +283,11 @@ export default function HomeScreen() {
       // Recovery must finish before a resume intent can restart location sharing.
       await initialize();
       if (!mounted) return;
+      familyRef.current = loaded;
       setFamily(loaded);
+      setReceiveError(null);
       setIdentityReady(true);
+      void pollReceivedLocations();
       if (loaded.familyId && relay) {
         setKeyStatus('Synchronizing');
         provisionFamilyKey(relay, loaded.familyId, loaded.role === 'owner')
@@ -271,6 +298,7 @@ export default function HomeScreen() {
               familyRef.current = latest;
               setFamily(latest);
               setKeyStatus(ready ? 'Ready' : loaded.role === 'owner' ? 'Waiting for members' : 'Waiting for owner');
+              if (ready) void pollReceivedLocations();
             }
           })
           .catch(async (error) => {
@@ -316,10 +344,12 @@ export default function HomeScreen() {
         syncInFlight.current = false;
       }
     }, 15_000);
+    const receiveTimer = setInterval(() => { void pollReceivedLocations(); }, 15_000);
     return () => {
       mounted = false;
       clearInterval(timer);
       clearInterval(keyTimer);
+      clearInterval(receiveTimer);
     };
   }, [refresh]);
 
@@ -445,14 +475,23 @@ export default function HomeScreen() {
               ) : null}
 
               {revocationDiagnostic ? <Text selectable style={styles.error}>Revocation diagnostic: {revocationDiagnostic}</Text> : null}
-              <Text style={styles.meta}>Native location sync: {snapshot.locationSyncStatus}
-                {snapshot.locationSyncNextAtMs ? ` · Next ${formatTime(snapshot.locationSyncNextAtMs)}` : ''}
-              </Text>
-              {snapshot.locationSyncLastError
-                ? <Text style={styles.error}>Native sync: {snapshot.locationSyncLastError}</Text>
-                : null}
-              {snapshot.locationSyncInfo
-                ? <Text style={styles.hint}>{snapshot.locationSyncInfo}</Text>
+              {snapshot.sharingEnabled && snapshot.running ? (
+                <>
+                  <Text style={styles.meta}>This phone sharing: {snapshot.locationSyncStatus}
+                    {snapshot.locationSyncNextAtMs ? ` · Next ${formatTime(snapshot.locationSyncNextAtMs)}` : ''}
+                  </Text>
+                  {snapshot.locationSyncLastError
+                    ? <Text style={styles.error}>Native sync: {snapshot.locationSyncLastError}</Text>
+                    : null}
+                  {snapshot.locationSyncInfo
+                    ? <Text style={styles.hint}>{snapshot.locationSyncInfo}</Text>
+                    : null}
+                </>
+              ) : (
+                <Text style={styles.hint}>This phone is not sharing its own location. Family locations are received while this screen is open.</Text>
+              )}
+              {receiveError
+                ? <Text style={styles.error}>Family location receive: {receiveError}</Text>
                 : null}
               {family.familyId && peerLocations.familyId === family.familyId && peerLocations.locations.length === 0
                 ? <Text style={styles.hint}>No fresh family locations are available right now. Each member can choose whether to share.</Text>

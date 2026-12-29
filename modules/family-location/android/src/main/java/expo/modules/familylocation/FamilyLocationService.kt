@@ -151,16 +151,44 @@ class FamilyLocationService : Service(), SensorEventListener {
       "LIVE" -> Triple(5_000L, 0f, true)
       else -> Triple(30_000L, 20f, false)
     }
-    try {
-      val provider = chooseProvider(preferGps)
-      if (provider == null) {
-        FamilyLocationStore.setRequestState(applicationContext, "FAILED", error = "No enabled Android location provider")
-        return
+    val primaryProvider = chooseProvider(preferGps)
+    if (primaryProvider == null) {
+      FamilyLocationStore.setRequestState(applicationContext, "FAILED", error = "No enabled Android location provider")
+      return
+    }
+
+    val fallbackProvider = when (primaryProvider) {
+      LocationManager.GPS_PROVIDER -> LocationManager.NETWORK_PROVIDER
+      else -> LocationManager.GPS_PROVIDER
+    }.takeIf { provider ->
+      try {
+        locationManager.isProviderEnabled(provider)
+      } catch (_: Exception) {
+        false
       }
-      locationManager.requestLocationUpdates(provider, minTimeMs, minDistanceM, locationListener)
-      FamilyLocationStore.setRequestState(applicationContext, "REGISTERED", activeMode = mode)
-    } catch (e: Exception) {
-      FamilyLocationStore.setRequestState(applicationContext, "FAILED", error = "LocationManager: " + (e.message ?: e.javaClass.simpleName))
+    }
+    val registered = mutableListOf<String>()
+    val failures = mutableListOf<String>()
+    listOfNotNull(primaryProvider, fallbackProvider).forEach { provider ->
+      val fallback = provider != primaryProvider
+      val interval = if (fallback) maxOf(minTimeMs, LOCATION_FALLBACK_INTERVAL_MS) else minTimeMs
+      try {
+        locationManager.requestLocationUpdates(provider, interval, minDistanceM, locationListener)
+        registered.add(provider)
+      } catch (error: Exception) {
+        failures.add("$provider: ${error.message ?: error.javaClass.simpleName}")
+      }
+    }
+
+    if (registered.isEmpty()) {
+      FamilyLocationStore.setRequestState(
+        applicationContext,
+        "FAILED",
+        error = "LocationManager could not register any provider (${failures.joinToString()})",
+      )
+    } else {
+      val warning = failures.takeIf { it.isNotEmpty() }?.joinToString(prefix = "Some providers unavailable: ")
+      FamilyLocationStore.setRequestState(applicationContext, "REGISTERED", activeMode = mode, error = warning)
     }
   }
 
@@ -315,6 +343,7 @@ class FamilyLocationService : Service(), SensorEventListener {
     private const val MOTION_THRESHOLD = 1.35f
     private const val STILL_SAMPLES_TO_IDLE = 40
     private const val STILL_MIN_DURATION_MS = 30_000L
+    private const val LOCATION_FALLBACK_INTERVAL_MS = 60_000L
     private const val SYNC_INTERVAL_MS = 30_000L
     private const val MAX_SYNC_RETRY_MS = 5 * 60_000L
     private const val MAX_SYNC_FAILURES = 5

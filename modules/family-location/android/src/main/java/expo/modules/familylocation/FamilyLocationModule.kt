@@ -115,6 +115,9 @@ class FamilyLocationModule : Module() {
       val context = requireNotNull(appContext.reactContext)
       FamilyLocationStore.snapshot(context)
     }
+    AsyncFunction("receiveFamilyLocations") {
+      FamilyLocationSync.receiveFamilyLocations(requireNotNull(appContext.reactContext))
+    }
   }
 
   private fun serviceIntent(context: android.content.Context, reason: String, mode: String? = null): Intent {

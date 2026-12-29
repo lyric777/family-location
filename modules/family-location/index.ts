@@ -34,6 +34,7 @@ type FamilyLocationNativeModule = {
   decryptFamilyPayload(familyId: string, nonce: string, ciphertext: string, aad: string): Promise<string>;
   rotateFamilyKey(familyId: string, epoch: number): Promise<void>;
   deleteFamilyKey(familyId: string): Promise<void>;
+  receiveFamilyLocations(): Promise<{ peerCount: number; rejectedCount: number }>;
   start(relayUrl?: string, familyId?: string): Promise<void>; setLocationSyncConfig(relayUrl?: string, familyId?: string): Promise<void>; consumeResumeSharingIntent(): Promise<boolean>; stop(): Promise<void>; setMode(mode: LocationMode): Promise<void>; setAutoMode(enabled: boolean): Promise<void>;
   getSnapshot(): NativeLocationSnapshot;
 };

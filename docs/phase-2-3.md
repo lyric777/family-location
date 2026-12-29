@@ -149,11 +149,25 @@ Updated: 2026-12-19. This document captures Phase 2.3 requirements and progress.
 - Sync reports normal local fix acquisition and an empty peer snapshot as informational status, not an error. Actual upload failures and rejected peer entries remain errors.
 - An empty peer snapshot is an expected state when other members have not enabled sharing or have not yet obtained a fresh location; `SYNCED` means the Relay snapshot request completed, not that every member is publishing.
 
+## 2026-12-29 receive without sharing own location
+
+- The native foreground location service previously performed both upload and snapshot polling, so a family member who had not enabled location sharing could not receive peer locations either.
+- Added a receive-only native Relay snapshot operation. While the app is foregrounded, it polls and decrypts family locations when this device's sharing service is off; it does not request location permission, start the foreground service, or publish this device's position.
+- Peer locations are now rendered from the native receive cache independently of this device's background-sharing status. The UI distinguishes local sharing from foreground family-location receiving.
+- Receiving while the app is backgrounded or closed still requires a separately designed receive service; this implementation intentionally does not start background location sharing without the user's opt-in.
+
 ## 2026-12-27 peer location freshness mismatch
 
 - Device reports showed a peer entry was present but periodically rejected after sharing had run for a while.
 - Sender validation allows a location fix up to five minutes old, while the receiver additionally required the encrypted fix timestamp to be within 60 seconds of the envelope send time. Android's IDLE location request interval is five minutes, so valid cached fixes could pass upload/Relay checks but fail peer decryption validation.
 - Receiver now enforces the same timestamp window as the sender (no more than five minutes older or 60 seconds newer than envelope send time), while retaining the independent receiver-clock freshness checks. Added instrumentation coverage for the age-window boundaries.
+
+## 2026-12-29 primary and fallback location providers
+
+- Device screenshots showed the Emulator's foreground service running and Relay snapshot reads succeeding, but the Emulator reported that it had no fresh local fix to upload. The physical device consequently had no Emulator location to display.
+- In non-LIVE modes, native service previously subscribed only to `NETWORK_PROVIDER` whenever it was enabled. An enabled network provider is not guaranteed to produce a fix in the Emulator, where test coordinates are commonly injected through GPS.
+- Keep the selected provider and its existing mode cadence as primary, and subscribe to the other enabled provider as a low-frequency fallback (at least once per minute). Ignore out-of-order location callbacks so a delayed fallback result cannot overwrite a newer fix.
+- This closes the provider-selection gap in code; actual Emulator and physical-device behavior and battery impact still require user device acceptance.
 
 ## Confirmed product decisions
 

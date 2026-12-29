@@ -132,9 +132,14 @@ object FamilyLocationStore {
   }
 
   fun saveLocation(context: Context, location: Location, fromCallback: Boolean = true) {
-    prefs(context).edit().putBoolean(KEY_HAS_LOCATION, true)
-      .putLong(KEY_LATITUDE, location.latitude.toBits()).putLong(KEY_LONGITUDE, location.longitude.toBits())
-      .putFloat(KEY_ACCURACY, location.accuracy).putLong(KEY_TIMESTAMP, location.time).apply()
+    val preferences = prefs(context)
+    synchronized(preferences) {
+      if (preferences.getBoolean(KEY_HAS_LOCATION, false) &&
+        location.time < preferences.getLong(KEY_TIMESTAMP, 0L)) return
+      preferences.edit().putBoolean(KEY_HAS_LOCATION, true)
+        .putLong(KEY_LATITUDE, location.latitude.toBits()).putLong(KEY_LONGITUDE, location.longitude.toBits())
+        .putFloat(KEY_ACCURACY, location.accuracy).putLong(KEY_TIMESTAMP, location.time).apply()
+    }
   }
 
   fun snapshot(context: Context): Map<String, Any?> {

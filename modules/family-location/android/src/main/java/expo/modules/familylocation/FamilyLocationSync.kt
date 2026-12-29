@@ -467,6 +467,26 @@ object FamilyLocationSync {
     return SnapshotReadResult(peers.size, rejected)
   }
 
+  fun receiveFamilyLocations(context: Context): Map<String, Int> {
+    val relayUrl = FamilyLocationStore.getRelayUrl(context)
+    if (relayUrl == null) {
+      FamilyLocationStore.clearPeerLocations()
+      return mapOf("peerCount" to 0, "rejectedCount" to 0)
+    }
+    val familyId = FamilyLocationStore.getSyncFamilyId(context)
+    if (familyId == null) {
+      FamilyLocationStore.clearPeerLocations()
+      return mapOf("peerCount" to 0, "rejectedCount" to 0)
+    }
+    if (!FamilyCrypto.hasKey(context, familyId)) {
+      FamilyLocationStore.clearPeerLocations()
+      return mapOf("peerCount" to 0, "rejectedCount" to 0)
+    }
+
+    val result = readLatest(context, relayUrl, familyId)
+    return mapOf("peerCount" to result.peerCount, "rejectedCount" to result.rejectedCount)
+  }
+
   fun synchronize(context: Context) {
     val relayUrl = FamilyLocationStore.getRelayUrl(context) ?: return
     val familyId = FamilyLocationStore.getSyncFamilyId(context) ?: return
