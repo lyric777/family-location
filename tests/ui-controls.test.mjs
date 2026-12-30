@@ -4,8 +4,10 @@ import { readFile } from 'node:fs/promises';
 
 const appSource = await readFile(new URL('../app/index.tsx', import.meta.url), 'utf8');
 
-test('family screen keeps native sync status without temporary manual controls', () => {
-  assert.match(appSource, /Native location sync:/);
+test('family screen separates local sharing status from family location receiving', () => {
+  assert.match(appSource, /This phone sharing:/);
+  assert.match(appSource, /Family locations are received while this screen is open/);
+  assert.match(appSource, /Family location receive:/);
   assert.doesNotMatch(appSource, /Sync family key/);
   assert.doesNotMatch(appSource, /Manual location test/);
   assert.doesNotMatch(appSource, /Publish my location \(test\)/);
@@ -13,11 +15,10 @@ test('family screen keeps native sync status without temporary manual controls',
   assert.doesNotMatch(appSource, /publishCurrentLocation|readFamilyLocations/);
 });
 
-test('family screen clears peer locations when native sync is not complete', () => {
-  assert.match(
-    appSource,
-    /if \(current\.locationSyncStatus === 'SYNCED' \|\| current\.locationSyncStatus === 'SYNCED_WITH_SKIPS'\)[\s\S]*?else \{\s*setPeerLocations\(\{ familyId: familyRef\.current\.familyId, locations: \[\] \}\);/,
-  );
+test('family screen receives peer locations independently from local upload status', () => {
+  assert.match(appSource, /FamilyLocation\.receiveFamilyLocations\(\)/);
+  assert.match(appSource, /const now = Date\.now\(\);[\s\S]*?locations: \(current\.peerLocations \?\? \[\]\)/);
+  assert.doesNotMatch(appSource, /if \(current\.locationSyncStatus === 'SYNCED' \|\| current\.locationSyncStatus === 'SYNCED_WITH_SKIPS'\)/);
 });
 
 test('family screen hides peer locations outside the native freshness window', () => {
@@ -35,6 +36,6 @@ test('family screen only renders peer locations cached for the active family', (
 test('family screen explains when the active family has no fresh peer locations', () => {
   assert.match(
     appSource,
-    /family\.familyId && peerLocations\.familyId === family\.familyId && peerLocations\.locations\.length === 0[\s\S]*?No fresh family locations yet\./,
+    /family\.familyId && peerLocations\.familyId === family\.familyId && peerLocations\.locations\.length === 0[\s\S]*?No fresh family locations are available right now\./,
   );
 });
