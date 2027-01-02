@@ -17,6 +17,7 @@
     "test:relay": "node --test tests/relay.test.mjs tests/revocation.test.mjs tests/location.test.mjs tests/challenge-store.test.mjs tests/invite-store.test.mjs tests/location-store.test.mjs"
   },
   "dependencies": {
+    "@maplibre/maplibre-react-native": "^11.5.3",
     "expo": "~54.0.0",
     "expo-constants": "~18.0.0",
     "expo-dev-client": "~6.0.0",

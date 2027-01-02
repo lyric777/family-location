@@ -2,6 +2,14 @@
 
 Updated: 2026-12-19. This document captures Phase 2.3 requirements and progress. The 2026-10-31 handoff is a historical snapshot; the dated progress entries below and the current acceptance gate supersede it. Phase 2.3.2 interactive family-management flows passed within the limited scope documented below, but Phase 2.3 as a whole is not accepted.
 
+## 2027-01-01 native family location map
+
+- Added a native MapLibre map to the family screen. It plots the currently received, freshness-filtered family locations and fits the initial view to the visible member locations.
+- Android uses MapLibre's `TextureView` renderer because the map is embedded in a scrolling screen; a failed style load displays an in-map connection message instead of leaving an unexplained blank canvas.
+- The basemap uses OpenFreeMap's OSM-derived Liberty style; no Google Maps key is required. OSM attribution is displayed over the map, and map requests identify the app with a distinct User-Agent.
+- Opening the map sends the visible geographic tile requests to OpenFreeMap. This is separate from the end-to-end encrypted location relay. The map uses the provider's public service, so production-scale use may require a dedicated tile provider or self-hosting.
+- **Not yet device-accepted:** rebuild the Android dev client after adding the native MapLibre config plugin, then confirm map rendering, labels, and camera framing on emulator and phone.
+
 ## 2026-11-24 Phase 2.3.2 two-device acceptance closeout
 
 **Scope:** OPPO physical Android phone (Owner), Android emulator (Member), development LAN Relay. Acceptance observations reported from interactive device testing; these are not independent cryptographic or persistent-storage audits.

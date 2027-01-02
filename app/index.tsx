@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { FamilyLocationMap } from './components/FamilyLocationMap';
 import FamilyLocation, { type LocationMode, type NativeLocationSnapshot } from '../modules/family-location';
 import { applyCreatedFamily, applyJoinedFamily, beginVerifiedRemoval, completeVerifiedRemoval, clearPersistedFamily, getOrCreateLocalFamilyState, initializeFamilyState, persistFamilyState, updateInvite, updateMembers, type LocalFamilyState } from '../src/core/family/localFamilyStore';
 import { getConfiguredRelay, RelayHttpError } from '../src/core/transport/HttpFamilyRelay';
@@ -496,6 +497,9 @@ export default function HomeScreen() {
               {family.familyId && peerLocations.familyId === family.familyId && peerLocations.locations.length === 0
                 ? <Text style={styles.hint}>No fresh family locations are available right now. Each member can choose whether to share.</Text>
                 : null}
+              {peerLocations.familyId === family.familyId && peerLocations.locations.length > 0 ? (
+                <FamilyLocationMap locations={peerLocations.locations} />
+              ) : null}
               {(peerLocations.familyId === family.familyId ? peerLocations.locations : []).map(item => (
                 <Text key={item.deviceId} selectable style={styles.hint}>
                   {item.deviceId.slice(0, 16)}: {item.latitude.toFixed(5)}, {item.longitude.toFixed(5)}
